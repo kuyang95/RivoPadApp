@@ -182,6 +182,9 @@ struct ListeningView: View {
         .foregroundStyle(ListeningAppearance.text).environment(\.colorScheme, .dark)
         .environment(\.listeningImagesActive, active && scenePhase == .active)
         .toolbar(.hidden, for: .navigationBar)
+        .task(id: active) {
+            if active && scenePhase == .active { model.resumeLastPlayback() }
+        }
         .task(id: showingPlayer) {
             if !showingPlayer && !catalogLoaded { catalogLoaded = true; model.search() }
         }

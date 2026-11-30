@@ -117,14 +117,10 @@ import AVFoundation
 
     init() {
         saved = (defaults.data(forKey: "listening.saved.v1").flatMap { try? JSONDecoder().decode([ListeningItem].self, from: $0) }) ?? []
-        progress = defaults.dictionary(forKey: "listening.progress.v1") as? [String: Double] ?? [:]
-        progressOrder = defaults.stringArray(forKey: "listening.progressOrder.v1") ?? Array(progress.keys)
-        current = defaults.data(forKey: "listening.current.v1").flatMap { try? JSONDecoder().decode(ListeningItem.self, from: $0) }
-        playbackEpisodes = defaults.data(forKey: "listening.queue.v1").flatMap { try? JSONDecoder().decode([ListeningItem].self, from: $0) } ?? []
+        current = restoreLastPlayback()
         saved = saved.map(RadioStations.canonical).reduce(into: []) { result, item in
             if !result.contains(where: { $0.id == item.id }) { result.append(item) }
         }
-        current = current.map(RadioStations.canonical)
         defaults.set(try? JSONEncoder().encode(saved), forKey: "listening.saved.v1")
         defaults.set(current.flatMap { try? JSONEncoder().encode($0) }, forKey: "listening.current.v1")
         playbackObserver = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
@@ -292,6 +288,18 @@ import AVFoundation
         if let current, current.kind == "radio", !retriedRadio { play(current, retrying: true) }
         else { pause(); playbackError = true }
     }
+    private func restoreLastPlayback() -> ListeningItem? {
+        progress = defaults.dictionary(forKey: "listening.progress.v1") as? [String: Double] ?? [:]
+        progressOrder = defaults.stringArray(forKey: "listening.progressOrder.v1") ?? Array(progress.keys)
+        playbackEpisodes = defaults.data(forKey: "listening.queue.v1").flatMap { try? JSONDecoder().decode([ListeningItem].self, from: $0) } ?? []
+        return defaults.data(forKey: "listening.current.v1")
+            .flatMap { try? JSONDecoder().decode(ListeningItem.self, from: $0) }
+            .map(RadioStations.canonical)
+    }
+    func resumeLastPlayback() {
+        guard !wantsPlayback, let item = restoreLastPlayback() else { return }
+        play(item)
+    }
     func togglePlayback() {
         if wantsPlayback { pause() }
         else if let current, current.kind == "radio" { play(current) }
@@ -309,7 +317,7 @@ import AVFoundation
         } catch { wantsPlayback = false; buffering = false; playbackError = true }
     }
     func pause(save: Bool = true) {
-        if save { saveProgress() }
+        if save && wantsPlayback { saveProgress() }
         playbackError = false; wantsPlayback = false; playGeneration = UUID()
         playRequest?.cancel(); playRequest = nil
         player.pause(); playing = false; buffering = false
@@ -326,6 +334,7 @@ import AVFoundation
     }
     private func seek(_ seconds: Double) {
         seekPlayer(to: min(max(0, seconds), duration))
+        if !wantsPlayback { saveProgress() }
     }
     private func seekPlayer(to target: Double) {
         let id = UUID()
