@@ -1,6 +1,6 @@
 # AI 백엔드 — 로컬 MLX + Gemini (Firebase AI Logic)
 
-점검일: 2026-10-16 · 기준 코드: `63f88e9b`+작업 트리 (Ratio 런처 추가 및 로컬 모델 선택·추론 설정 확인 범위)
+점검일: 2026-12-02 · 기준 코드: `38687ea6`+작업 트리 (한글 ChatGPT 편집 시험·네이티브 채팅 요청 및 수정안 검토) · `c4496c90`+작업 트리 (음성·검색 분류, 텍스트·이미지·문서 AI 호출 경로)
 
 iPad 앱은 **로컬 우선**: 텍스트 채팅·문서 Q&A·번역·음성 명령·VisionLink 원격 채팅은 기기 안 MLX 모델. 클라우드(Gemini)는 이미지 설명, Google Search grounding, OCR 교정, Excel/Word AI 에만 쓴다. Apple `FoundationModels` 는 import 조차 없다.
 
@@ -19,6 +19,8 @@ iPad 앱은 **로컬 우선**: 텍스트 채팅·문서 Q&A·번역·음성 명�
 토큰 회계: 각 서비스가 `model.countTokens(contents).totalTokens` 로 입력을 세고 `CloudAITokenBudgetStore.reserve` → `commit(actualTokens: usageMetadata.totalTokenCount)` / `cancel` ([server_endpoints.md](server_endpoints.md)). 일일 한도 `1_000_000`.
 
 `GeminiVisionService.userMessage`는 촬영·사진 검토·문서 스캔·VisionLink의 이미지 설명과 이미지 채팅·음성 질의에서 응답 지연, 서비스 요청 한도, 그 밖의 서비스 오류 세 문구를 사용한다. 앱 인증과 서버 연결 실패에는 그 밖의 서비스 오류 문구를 사용한다. 서비스 요청 한도와 기기 내 일일 토큰 한도는 따로 안내한다.
+
+iPad Debug의 한글 문서 편집 시험은 사용자가 선택한 경우에만 로그인된 ChatGPT 웹 채팅에서 직접 주고받는다. `HWPChatGPTRequest`는 기존 `WordAIAssistant.planRequestJSON`으로 요청을 구성한다. 큰 문서의 구역은 사용자가 선택한다. 공통 네이티브 GPT 채팅에서 초안을 보내고 답변의 수정안 검토를 누르거나 답변을 붙여넣으면 요청 ID와 `WordAICommandValidator`로 수정안을 검증한다. 적용 시 `HWPAISource.replacements`가 문서 버전을 확인하며 한 번에 되돌릴 수 있다. 이 경로는 Firebase를 호출하지 않는다.
 
 ### 문서 AI의 원문 전달
 

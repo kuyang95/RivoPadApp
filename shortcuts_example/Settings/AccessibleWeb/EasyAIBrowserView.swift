@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import WebKit
 
 enum EasyAIPlatform: String, CaseIterable, Identifiable {
@@ -26,104 +27,373 @@ enum EasyAIPlatform: String, CaseIterable, Identifiable {
 @MainActor
 struct EasyAIBrowserView: View {
     @ObservedObject var browser: AccessibleWebBrowserModel
-    @State private var revealedView: ObjectIdentifier?
-    @State private var sharedChatView: ObjectIdentifier?
+    let initialDraft: String
+    let reviewReply: ((String) -> Void)?
     let onClose: () -> Void
-    private var theme: RatioExperience { AccessibleWebTheme.colors }
-
-    private var preparing: Bool { !browser.showsAIHome && revealedView != ObjectIdentifier(browser.webView) && browser.errorMessage == nil }
 
     var body: some View {
         ZStack {
             RatioWidgetWallpaper(dark: browser.showsAIHome || browser.palette == .dark)
             if browser.showsAIHome {
                 EasyAIHomeView(onSelect: browser.openAIPlatform)
-            } else {
-                webContent
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            VisionCraftBackButton(tint: AccessibleWebTheme.colors.text) { onClose() }
+                        }
+                    }
+            } else if let platform = browser.aiPlatform {
+                NativeAIChat(browser: browser, platform: platform, initialDraft: platform == .gpt ? initialDraft : "", reviewReply: platform == .gpt ? reviewReply : nil) { browser.handleBack(onExhausted: onClose) }
+                    .id(ObjectIdentifier(browser.webView))
             }
         }
-        .background(theme.background.ignoresSafeArea())
         .toolbar(.visible, for: .navigationBar)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
-        .toolbar {
-            if #available(iOS 26.0, *) {
-                ToolbarItem(placement: .topBarLeading) {
-                    VisionCraftBackButton(tint: theme.text) { browser.handleBack(onExhausted: onClose) }
-                }
-                .sharedBackgroundVisibility(.hidden)
-            } else {
-                ToolbarItem(placement: .topBarLeading) {
-                    VisionCraftBackButton(tint: theme.text) { browser.handleBack(onExhausted: onClose) }
-                }
-            }
-        }
-        .task(id: browser.aiPlatform.map { _ in ObjectIdentifier(browser.webView) }) {
-            let view = browser.webView
-            guard browser.aiPlatform != nil, revealedView != ObjectIdentifier(view) else { return }
-            let deadline = ContinuousClock.now + .seconds(8)
-            while !Task.isCancelled && browser.errorMessage == nil && ContinuousClock.now < deadline {
-                if await browser.aiInitialPageReady(in: view) {
-                    if browser.showsAIPlatformSwitch, await browser.aiSharedChatReady(in: view) {
-                        sharedChatView = ObjectIdentifier(view)
-                    }
-                    break
-                }
-                try? await Task.sleep(for: .milliseconds(100))
-            }
-            if !Task.isCancelled { revealedView = ObjectIdentifier(view) }
-        }
-        .task(id: [browser.currentAddress, String(browser.hasPopup)]) {
-            let view = browser.webView
-            guard browser.showsAIPlatformSwitch else {
-                sharedChatView = nil
-                return
-            }
-            let deadline = ContinuousClock.now + .seconds(8)
-            while !Task.isCancelled && view === browser.webView && ContinuousClock.now < deadline {
-                let ready = await browser.aiSharedChatReady(in: view)
-                guard !Task.isCancelled else { break }
-                sharedChatView = ready ? ObjectIdentifier(view) : nil
-                if ready { break }
-                try? await Task.sleep(for: .milliseconds(250))
-            }
-        }
         .statusBarHidden()
         .visionCraftHandlesBackNavigation()
-        .accessibilityAction(.escape) { browser.handleBack(onExhausted: onClose) }
+    }
+}
+
+private struct ChatOption: Decodable, Identifiable, Equatable {
+    let id, label: String
+}
+
+private struct ChatSnapshot: Decodable, Equatable {
+    struct Block: Decodable, Equatable {
+        let kind, text: String
+        let rows: [[String]]
+    }
+    struct Message: Decodable, Identifiable, Equatable {
+        let id, text: String
+        let user: Bool
+        let links: [ChatOption]
+        let blocks: [Block]
+    }
+    let version, doc, path, title, panel, ticket, delivery: String
+    let files: [String]
+    let stopping: Bool
+    let messages: [Message]
+    let actions, controls, choices: [ChatOption]
+}
+
+private struct NativeAIChat: View {
+    @ObservedObject var browser: AccessibleWebBrowserModel
+    let platform: EasyAIPlatform
+    let reviewReply: ((String) -> Void)?
+    let back: () -> Void
+    init(browser: AccessibleWebBrowserModel, platform: EasyAIPlatform, initialDraft: String,
+         reviewReply: ((String) -> Void)?, back: @escaping () -> Void) {
+        self.browser = browser
+        self.platform = platform
+        self.reviewReply = reviewReply
+        self.back = back
+        _draft = State(initialValue: initialDraft)
+    }
+    @Environment(\.scenePhase) private var phase
+    @State private var state: ChatSnapshot?
+    @State private var draft = ""
+    @State private var submitted = ""
+    @State private var ticket = ""
+    @State private var uncertainDraft: String?
+    @State private var notice = ""
+    @State private var panel: ChatOption?
+    @State private var signOut = false
+    @State private var account = false
+    @State private var filePicker = false
+    @State private var fileDocument = ""
+    @FocusState private var editing: Bool
+    private var theme: RatioExperience { AccessibleWebTheme.colors }
+    private func tr(_ key: String) -> String { AppLocalization.string(key) }
+
+    var body: some View {
+        ZStack {
+            // Give the adapter a real viewport without exposing web pixels, focus or touch targets.
+            AccessibleWebSurface(webView: browser.webView, interactionAvailable: false)
+                .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+            VStack(spacing: 8) {
+                if let state, !state.messages.isEmpty {
+                    Text(verbatim: state.title).font(.headline).lineLimit(1)
+                    ScrollViewReader { scroll in
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 16) {
+                                ForEach(state.messages) { item in
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        ForEach(item.blocks.indices, id: \.self) { index in
+                                            let block = item.blocks[index]
+                                            if block.kind == "table" {
+                                                ScrollView(.horizontal) {
+                                                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+                                                        ForEach(block.rows.indices, id: \.self) { row in
+                                                            GridRow {
+                                                                ForEach(block.rows[row].indices, id: \.self) { col in
+                                                                    Text(verbatim: block.rows[row][col])
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            } else if block.kind == "code" {
+                                                ScrollView(.horizontal) { Text(verbatim: block.text).monospaced() }
+                                            } else { Text(verbatim: block.text) }
+                                        }
+                                    }.textSelection(.enabled)
+                                        .visionCraftAndroidText(24)
+                                        .padding(12)
+                                        .background(item.user ? theme.surface.opacity(0.85) : Color.clear,
+                                                    in: RoundedRectangle(cornerRadius: 16))
+                                        .frame(maxWidth: .infinity, alignment: item.user ? .trailing : .leading)
+                                        .id(item.id)
+                                    ForEach(item.links) { link in
+                                        if let url = URL(string: link.id), ["https","http"].contains(url.scheme) {
+                                            Link(link.label, destination: url).padding(.horizontal)
+                                        }
+                                    }
+                                }
+                            }.padding(.horizontal)
+                        }
+                        .onChange(of: state.messages.last?.id, initial: true) { _, id in
+                            if let id { scroll.scrollTo(id, anchor: .bottom) }
+                        }
+                    }
+                } else {
+                    VStack(spacing: 12) {
+                        Image("AIPlatform" + platform.title).resizable().scaledToFit().frame(width: 80, height: 80)
+                        Text(verbatim: tr("어디서 시작할까요?")).visionCraftAndroidText(24)
+                    }.accessibilityHidden(true).frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    if let files = state?.files, !files.isEmpty { Text(verbatim: files.joined(separator: ", ")) }
+                    if !notice.isEmpty { Text(verbatim: tr(notice)).font(.callout) }
+                    if let reviewReply, let state, !state.stopping,
+                       let reply = state.messages.last, !reply.user {
+                        Button(tr("수정안 검토")) { reviewReply(reply.text) }
+                    }
+                    TextField(tr("메시지"), text: $draft, axis: .vertical)
+                        .lineLimit(1...5).visionCraftAndroidText(22).focused($editing).padding(8)
+                    ViewThatFits(in: .horizontal) {
+                        HStack { Spacer(minLength: 0); buttons }
+                        ScrollView(.horizontal) { HStack { buttons } }
+                    }
+                }
+                .padding(14).background(theme.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: 24))
+                .padding(.horizontal).padding(.bottom, 8)
+            }.foregroundStyle(theme.text).accessibilityHidden(panel != nil)
+            if let panel {
+                let choices = panel.id == "more" ? moreChoices : state?.panel == panel.id ? state?.choices ?? [] : []
+                VisionCraftSelectionDialog(title: panel.label,
+                    options: choices.map { .init(id: $0.id, title: $0.label) }, selectedID: "",
+                    onSelect: { selected in
+                        if panel.id == "more" { select(.init(id: selected.id, label: selected.title)) }
+                        else if panel.id == "attach", selected.id == "file" {
+                            fileDocument = state?.doc ?? ""
+                            closePanel()
+                            filePicker = true
+                        } else { if panel.id != "logout" { self.panel = nil }; run("choose", selected.id) }
+                    }, onDismiss: closePanel,
+                    notices: choices.isEmpty ? [.init(text: tr("사용 가능한 항목이 없습니다."))] : [])
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                VisionCraftBackButton(tint: theme.text) { if panel != nil { closePanel() } else { back() } }
+            }
+        }
+        .accessibilityAction(.escape) { if panel != nil { closePanel() } else { back() } }
+        .fileImporter(isPresented: $filePicker, allowedContentTypes: [.item]) { result in
+            if case .success(let url) = result { Task { await attach(url, document: fileDocument) } }
+        }
+        .sheet(isPresented: $account, onDismiss: { browser.navigate(platform.address) }) {
+            NavigationStack {
+                AIAccountPage(platform: platform, signOut: signOut, store: browser.webView.configuration.websiteDataStore) { account = false }
+                    .navigationTitle(tr(signOut ? "로그아웃" : "로그인")).toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button(tr("닫기")) { account = false } }
+                    }
+            }
+        }
+        .task(id: phase == .active && !account) {
+            guard phase == .active, !account else { return }
+            let view = browser.webView
+            let language = AppLanguage.current().localizationCode ?? "ko"
+            while !Task.isCancelled {
+                let result = await browser.chatCall(
+                    "return window.__rivoNativeChat?.snapshot(version, lang) ?? false",
+                    arguments: ["version": state?.version ?? "", "lang": language], in: view)
+                guard !Task.isCancelled else { return }
+                if let dict = result as? [String: Any],
+                   let data = try? JSONSerialization.data(withJSONObject: dict),
+                   let next = try? JSONDecoder().decode(ChatSnapshot.self, from: data) {
+                    if let previous = state, next.doc != previous.doc || next.path != previous.path { panel = nil }
+                    if panel?.id == "logout", !next.actions.contains(where: { $0.id == "logout" }) { panel = nil }
+                    state = next
+                    if !ticket.isEmpty, next.ticket == ticket, next.delivery != "sending" {
+                        finish(next.delivery)
+                    }
+                } else if result == nil { state = nil }
+                try? await Task.sleep(for: .milliseconds(ticket.isEmpty ? 550 : 200))
+            }
+        }
+        .task(id: ticket) {
+            guard !ticket.isEmpty else { return }
+            try? await Task.sleep(for: .seconds(7))
+            if !Task.isCancelled { finish("uncertain") }
+        }
     }
 
-    private var webContent: some View {
-        VStack(spacing: 0) {
-            if !preparing, browser.showsAIPlatformSwitch, sharedChatView != ObjectIdentifier(browser.webView) {
-                Button(AppLocalization.string("다른 AI 플랫폼 이동"), action: browser.showAIHome)
-                    .visionCraftAndroidText(20)
-                    .foregroundStyle(theme.text)
-                    .padding(12)
+    private var moreChoices: [ChatOption] {
+        (state?.actions ?? [.init(id: "login", label: tr("로그인"))]) +
+        [.init(id: "platforms", label: tr("다른 AI 플랫폼 이동"))]
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if let mode = state?.controls.first(where: { $0.id == "mode" }) {
+            Button(mode.label) { select(mode) }.frame(minHeight: 48)
+        }
+        icon("ellipsis", tr("더보기")) {
+            editing = false
+            panel = .init(id: "more", label: tr("더보기"))
+        }
+        ForEach(state?.controls.filter { $0.id != "mode" && ($0.id == "attach" || draft.isEmpty) } ?? []) { action in
+            icon(action.id == "attach" ? "plus" : action.id == "endVoice" ? "phone.down.fill" : "waveform", action.label) { select(action) }
+        }
+        if state?.stopping == true {
+            icon("stop.fill", tr("답변 중지")) { run("stop") }
+        } else if !draft.isEmpty {
+            icon("arrow.up", tr("보내기")) { send() }
+                .disabled(!ticket.isEmpty || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || uncertainDraft == draft)
+        }
+    }
+    private func icon(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.title3.bold()).frame(width: 48, height: 48)
+                .background(theme.background.opacity(0.75), in: Circle())
+        }.accessibilityLabel(label)
+    }
+    private func send() {
+        guard ticket.isEmpty else { return }
+        editing = false
+        submitted = draft
+        ticket = UUID().uuidString
+        run("send", draft, ticket: ticket)
+    }
+    private func finish(_ status: String) {
+        if status == "sent" {
+            if draft == submitted { draft = "" }
+            notice = ""; uncertainDraft = nil
+        } else {
+            notice = status == "uncertain" ? "전송 여부를 확인할 수 없습니다. 대화를 확인해 주세요." : "지금 보낼 수 없습니다. 입력한 내용은 남아 있습니다."
+            uncertainDraft = status == "uncertain" ? submitted : nil
+        }
+        ticket = ""
+    }
+    private func attach(_ url: URL, document: String) async {
+        let view = browser.webView
+        let token = UUID().uuidString
+        guard document == state?.doc else { notice = "이 기능을 지금 사용할 수 없습니다."; return }
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        func part(_ operation: String, _ data: String = "", mime: String = "") async -> Bool {
+            let result = await browser.chatCall(
+                "return window.__rivoNativeChat?.filePart(doc,operation,token,data,mime) === true",
+                arguments: ["doc":document,"operation":operation,"token":token,"data":data,"mime":mime], in: view)
+            return result as? Bool == true
+        }
+        do {
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            guard await part("begin", url.lastPathComponent, mime: mime) else { throw CocoaError(.fileReadUnknown) }
+            while let chunk = try handle.read(upToCount: 192 * 1024), !chunk.isEmpty {
+                try Task.checkCancellation()
+                guard await part("chunk",chunk.base64EncodedString()) else { throw CocoaError(.fileReadUnknown) }
             }
-            if let message = browser.errorMessage {
-                Text(message).visionCraftAndroidText(18).foregroundStyle(theme.text).padding(20)
+            guard await part("end") else { throw CocoaError(.fileReadUnknown) }
+        } catch {
+            _ = await part("cancel")
+            notice = "이 기능을 지금 사용할 수 없습니다."
+        }
+    }
+
+    private func closePanel() {
+        if panel?.id != "more" { run("close") }
+        panel = nil
+    }
+    private func select(_ action: ChatOption) {
+        editing = false; panel = nil
+        switch action.id {
+        case "platforms": browser.showAIHome()
+        case "login": signOut = false; account = true
+        case "logout" where platform == .gemini: signOut = true; account = true
+        default:
+            if ["attach","history","model","mode","menu","extras","logout"].contains(action.id) {
+                panel = action
             }
-            ZStack {
-                AccessibleWebSurface(webView: browser.webView)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .opacity(preparing ? 0 : 1)
-                    .accessibilityHidden(preparing)
-                    .allowsHitTesting(!preparing)
-                if preparing {
-                    VStack(spacing: 20) {
-                        ProgressView().tint(theme.accent).accessibilityHidden(true)
-                        Text(AppLocalization.string("AI를 준비하고 있어요"))
-                            .visionCraftAndroidText(24)
-                            .foregroundStyle(theme.text)
-                    }
-                    .padding(24)
-                }
+            run(action.id)
+        }
+    }
+    private func run(_ id: String, _ argument: String = "", ticket request: String = "") {
+        let view = browser.webView
+        let doc = state?.doc ?? ""
+        if id == "voice" { browser.prepareChatVoice(in: view) }
+        notice = ""
+        Task { @MainActor in
+            let result = await browser.chatCall("return window.__rivoNativeChat?.act(doc,id,arg,ticket) === true",
+                arguments: ["doc": doc,"id":id,"arg":argument,"ticket":request], in: view)
+            guard view === browser.webView else { return }
+            if result as? Bool != true {
+                panel = nil
+                if id == "send", ticket == request { finish("failed") }
+                else if id != "close" { notice = "이 기능을 지금 사용할 수 없습니다." }
             }
         }
     }
 }
 
+/// A separate, user-opened account flow shares the service session with the chat adapter.
+private struct AIAccountPage: UIViewRepresentable {
+    let platform: EasyAIPlatform
+    let signOut: Bool
+    let store: WKWebsiteDataStore
+    let finished: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(platform: platform, finished: finished) }
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = store
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        view.navigationDelegate = context.coordinator
+        let address: String = switch platform {
+        case .gpt: "https://chatgpt.com/auth/login"
+        case .claude: "https://claude.ai/login"
+        case .gemini: signOut ? "https://accounts.google.com/SignOutOptions?continue=https%3A%2F%2Fgemini.google.com%2Fapp" : "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fgemini.google.com%2Fapp"
+        }
+        view.load(URLRequest(url: URL(string: address)!))
+        return view
+    }
+    func updateUIView(_ view: WKWebView, context: Context) {}
+    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+        view.navigationDelegate = nil
+        view.stopLoading()
+    }
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        let platform: EasyAIPlatform
+        let finished: () -> Void
+        init(platform: EasyAIPlatform, finished: @escaping () -> Void) { self.platform = platform; self.finished = finished }
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard action.targetFrame?.isMainFrame != false else { decisionHandler(.allow); return }
+            guard let url = action.request.url, url.scheme == "https", let host = url.host else { decisionHandler(.cancel); return }
+            let provider = URL(string: platform.address)?.host
+            if host == provider && (url.path == "/" || url.path.isEmpty || url.path == "/new" || url.path == "/app" ||
+                url.path.hasPrefix("/c/") || url.path.hasPrefix("/chat/") || url.path.hasPrefix("/app/")) {
+                decisionHandler(.cancel); finished(); return
+            }
+            let allowed = host == provider || ["auth.openai.com","auth0.openai.com","accounts.google.com",
+                                              "appleid.apple.com","login.microsoftonline.com","login.live.com",
+                                              "platform.claude.com","console.anthropic.com"].contains(host)
+            decisionHandler(allowed ? .allow : .cancel)
+        }
+    }
+}
 
 private struct EasyAIHomeView: View {
     let onSelect: (EasyAIPlatform) -> Void

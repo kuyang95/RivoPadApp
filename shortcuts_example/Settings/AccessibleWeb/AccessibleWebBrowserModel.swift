@@ -271,6 +271,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     func launcherSwipe(for view: WKWebView) -> LauncherWebPageSwipe? { launcherSwipes[ObjectIdentifier(view)] }
     private var observations: [NSKeyValueObservation] = []
     private static let browserStoreIdentifier = UUID(uuidString: "382B897A-44FB-49CB-9A93-FCDA0D815DB1")!
+    static var sharedBrowserDataStore: WKWebsiteDataStore { WKWebsiteDataStore(forIdentifier: browserStoreIdentifier) }
     private static var youtubeStore: WKWebsiteDataStore { GoogleWebSession.store }
     private static let world = WKContentWorld.world(name: "RivoAccessibleWeb")
     private var activeDialog: UIAlertController?
@@ -660,13 +661,6 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     @Published private(set) var aiPlatform: EasyAIPlatform?
     @Published private(set) var showsAIHome = false
 
-    var showsAIPlatformSwitch: Bool {
-        if aiPlatform == .gemini { return true }
-        guard aiPlatform == .claude, let url = URL(string: currentAddress), url.host == "claude.ai" else { return false }
-        let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        return !path.isEmpty && path != "login"
-    }
-
     func showAIHome() { showsAIHome = true }
 
     func openAIPlatform(_ platform: EasyAIPlatform) {
@@ -694,7 +688,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     private var usesBrowserPreparation: Bool { !easyYouTube && !easyMail && !newsArticle && !aiWeb }
 
     init(easyYouTube: Bool, embedded: Bool = false, newsArticle: Bool = false, easyMail: Bool = false,
-         aiWeb: Bool = false, initialQuery: String? = nil) {
+         aiWeb: Bool = false, initialQuery: String? = nil, initialAIPlatform: EasyAIPlatform? = nil) {
         self.newsArticle = newsArticle
         self.aiWeb = aiWeb
         self.easyYouTube = easyYouTube
@@ -709,7 +703,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         if easyYouTube {
             configuration.websiteDataStore = Self.youtubeStore
         } else if !easyMail {
-            configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: Self.browserStoreIdentifier)
+            configuration.websiteDataStore = Self.sharedBrowserDataStore
         }
         if easyYouTube || easyMail || embedded || aiWeb { configuration.defaultWebpagePreferences.preferredContentMode = .mobile }
         configuration.allowsInlineMediaPlayback = true
@@ -724,6 +718,9 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         if easyMail {
             restoreMail()
             mailInbox = !mailAccounts.isEmpty
+        } else if let initialAIPlatform, aiWeb {
+            aiPlatform = initialAIPlatform
+            navigate(initialAIPlatform.address)
         } else if aiWeb {
             if let saved = UserDefaults.standard.string(forKey: "ai.lastPlatform"),
                let platform = EasyAIPlatform(rawValue: saved) {
@@ -804,6 +801,11 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
             controller.addUserScript(WKUserScript(source: AccessibleWebTheme.script + "window.__rivoLauncherBrowser = \(!easyYouTube && !easyMail);window.__rivoLauncherNativeSwipe = true;window.__rivoLauncherMail = \(easyMail);\n" + LauncherWebAppearance.source + "\nwindow.__rivoLauncherReflow?.setZoom?.(\(initialScale));", injectionTime: .atDocumentStart,
                                                  forMainFrameOnly: false, in: .page))
         }
+        if aiWeb {
+            controller.addUserScript(WKUserScript(source: EasyAIPage.source, injectionTime: .atDocumentStart,
+                                                   forMainFrameOnly: true, in: Self.world))
+            return
+        }
         if easyMail {
             controller.addUserScript(WKUserScript(source: mailBootstrap,
                 injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
@@ -839,8 +841,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     private var serviceBootstrap: String {
         let news = newsArticle ? NewsArticlePage.source + "\nwindow.__rivoNewsArticle?.set(\(appearanceEnabled));\n" : ""
         let google = AccessibleGooglePage.bootstrap(enabled: simpleGoogleEnabled, appearanceEnabled: appearanceEnabled, palette: palette)
-        let ai = aiWeb ? "\n" + GoogleSignInPage.source + "\n" + EasyAIPage.bootstrap(enabled: appearanceEnabled, palette: palette) : ""
-        return news + google + ai + "\nwindow.__rivoMediaInstalled=true;"
+        return news + google + "\nwindow.__rivoMediaInstalled=true;"
     }
 
     private func youTubeBootstrap(in view: WKWebView, shortsOnly: Bool) -> String {
@@ -860,10 +861,10 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     private func pageSettings(favorites: String, url: URL?) -> String {
         "window.__rivoAccessibleWeb?.set(\(AccessibleWebAppearance.configuration(enabled: appearanceEnabled && !usesSiteView(url), palette: palette)));window.__rivoNewsArticle?.set(\(appearanceEnabled));"
             + AccessibleGooglePage.settings(enabled: simpleGoogleEnabled, appearanceEnabled: appearanceEnabled, palette: palette, favorites: favorites)
-            + (aiWeb ? EasyAIPage.settings(enabled: appearanceEnabled, palette: palette) : "")
     }
 
     private func updatePage(in view: WKWebView) {
+        if aiWeb { return }
         let address = view.url
         let favorites = !easyMail && AccessibleWebAddress.isGoogleHome(address?.absoluteString ?? "") ? BrowserFavorites.json : "[]"
         let settings = easyMail ? mailSettings : pageSettings(favorites: favorites, url: address)
@@ -964,22 +965,31 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         return false
     }
 
-    func aiInitialPageReady(in view: WKWebView) async -> Bool {
-        let script = """
-        document.readyState !== 'loading' && location.href !== 'about:blank' &&
-        ((location.hostname !== 'chatgpt.com' || /^\\/(auth|api|backend-api)(\\/|$)/.test(location.pathname)) &&
-         (location.hostname !== 'gemini.google.com' || !/^\\/(?:app(?:\\/|$)|$)/.test(location.pathname)) ||
-        window.__rivoEasyAI?.ready?.() === true)
-        """
-        let result = try? await view.evaluateJavaScript(script, in: nil, contentWorld: Self.world)
-        return view === webView && (result as? Bool == true)
+    private weak var aiVoiceView: WKWebView?
+    private var aiVoiceRequestedAt: Date = .distantPast
+
+    func prepareChatVoice(in view: WKWebView) {
+        guard aiWeb, view === webView else { return }
+        aiVoiceView = view
+        aiVoiceRequestedAt = Date()
     }
 
-    func aiSharedChatReady(in view: WKWebView) async -> Bool {
-        let result = try? await view.evaluateJavaScript(
-            "document.documentElement.hasAttribute('data-rivo-provider-chat')", in: nil, contentWorld: Self.world
-        )
-        return view === webView && result as? Bool == true
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        guard aiWeb else { decisionHandler(.prompt); return }
+        let userRequested = webView === aiVoiceView && webView === self.webView && !showsAIHome &&
+            Date().timeIntervalSince(aiVoiceRequestedAt) < 15 && frame.isMainFrame && type == .microphone &&
+            origin.protocol == "https" && origin.host == webView.url?.host && origin.host == aiPlatform.flatMap { URL(string: $0.address)?.host }
+        aiVoiceView = nil
+        decisionHandler(userRequested ? .prompt : .deny)
+    }
+
+    func chatCall(_ expression: String, arguments: [String: Any], in view: WKWebView) async -> Any? {
+        guard view === webView, let platform = aiPlatform, let url = view.url,
+              url.scheme == "https", url.host == URL(string: platform.address)?.host else { return nil }
+        let result = try? await view.callAsyncJavaScript(expression, arguments: arguments, in: nil, contentWorld: Self.world)
+        return view === webView ? result : nil
     }
 
     func handleBack(onExhausted: @escaping () -> Void) {
@@ -988,12 +998,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
                 onExhausted()
                 return
             }
-            let view = webView
-            view.evaluateJavaScript("window.__rivoChatView?.ready() ? window.__rivoChatView.back() : window.__rivoEasyAI?.back?.() === true", in: nil, in: Self.world) { [weak self] result in
-                guard let self, self.webView === view else { return }
-                if case .success(let handled) = result, handled as? Bool == true { return }
-                if !self.goBack() { self.showAIHome() }
-            }
+            if !goBack() { showAIHome() }
             return
         }
         if easyMail {
@@ -1223,6 +1228,11 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
+        if aiWeb, navigationAction.targetFrame?.isMainFrame != false,
+           url.absoluteString != "about:blank", (url.scheme != "https" || url.host != aiPlatform.flatMap({ URL(string: $0.address)?.host })) {
+            decisionHandler(.cancel)
+            return
+        }
         if url.absoluteString == "rivo-easy-youtube://return-feed" {
             decisionHandler(.cancel)
             if webView === feedPlayer, webView === self.webView, navigationAction.sourceFrame.isMainFrame,
@@ -1434,7 +1444,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        guard navigationAction.targetFrame == nil, windows.count < 5 else { return nil }
+        guard !aiWeb, navigationAction.targetFrame == nil, windows.count < 5 else { return nil }
         // Use WebKit's configuration so opener/postMessage and login popups work.
         let popup = WKWebView(frame: .zero, configuration: configuration)
         configure(popup)
@@ -1450,6 +1460,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        if aiWeb { completionHandler(); return }
         if webView === self.webView && mailLoginHidesWeb && mailProvider?.id != "naver" {
             completionHandler()
             mailLogin.reject()
@@ -1465,6 +1476,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        if aiWeb { completionHandler(false); return }
         let alert = dialog(message, frame: frame)
         alert.addAction(UIAlertAction(title: "취소", style: .cancel) { [weak self] _ in
             self?.cancelDialog = nil
@@ -1480,6 +1492,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
                  defaultText: String?, initiatedByFrame frame: WKFrameInfo,
                  completionHandler: @escaping (String?) -> Void) {
+        if aiWeb { completionHandler(nil); return }
         let alert = dialog(prompt, frame: frame)
         alert.addTextField { $0.text = defaultText }
         alert.addAction(UIAlertAction(title: "취소", style: .cancel) { [weak self] _ in

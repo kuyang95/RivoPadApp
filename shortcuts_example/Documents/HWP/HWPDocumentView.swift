@@ -2173,7 +2173,8 @@ struct HWPDocumentView: View {
                     documentDisplayName: "한글",
                     showsHeader: false,
                     allowsVoiceInput: true,
-                    appliesEditsAutomatically: true
+                    appliesEditsAutomatically: true,
+                    offersHangulChatGPTTrial: true
                 )
             }
         }

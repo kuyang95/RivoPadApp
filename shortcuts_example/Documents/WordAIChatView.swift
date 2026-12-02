@@ -199,7 +199,7 @@ final class WordAIChatViewModel: ObservableObject {
         return last
     }
 
-    private func appendNotice(_ text: String) {
+    func appendNotice(_ text: String) {
         messages.append(Message(role: .notice, text: text))
     }
 }
@@ -218,6 +218,12 @@ struct WordAIChatPanel: View {
     var showsHeader = true
     var allowsVoiceInput = false
     var appliesEditsAutomatically = false
+    var offersHangulChatGPTTrial = false
+    #if DEBUG
+    @State private var externalRequest: HWPChatGPTRequest?
+    @State private var sectionCatalog: WordAIRetrievalCatalog?
+    @State private var choosingSection = false
+    #endif
 
     @StateObject private var chat = WordAIChatViewModel()
     @ObservedObject private var stt = STTManager.shared
@@ -241,6 +247,9 @@ struct WordAIChatPanel: View {
                 }
             }
             composer
+            #if DEBUG
+            if offersHangulChatGPTTrial { externalEditButton }
+            #endif
             if hasConversation && isExpanded && showsHeader {
                 Text(
                     appliesEditsAutomatically
@@ -401,6 +410,54 @@ struct WordAIChatPanel: View {
         .padding(.bottom, 6)
         .accessibilityElement(children: .contain)
     }
+
+    #if DEBUG
+    private var externalEditButton: some View {
+        Button("ChatGPT로 한글 수정") {
+            isInputFocused = false
+            guard let catalog = catalogProvider(chat.input) else {
+                chat.appendNotice(AppLocalization.string("현재 한글 문서 구조를 읽을 수 없습니다."))
+                return
+            }
+            if catalog.requiresRouting {
+                sectionCatalog = catalog
+                choosingSection = true
+            } else {
+                prepareExternalRequest(catalog, section: nil)
+            }
+        }
+        .frame(minHeight: 48)
+        .disabled(chat.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || chat.isSending || chat.pendingPlan != nil || speechTask != nil)
+        .confirmationDialog("수정할 구역 선택", isPresented: $choosingSection) {
+            if let catalog = sectionCatalog {
+                ForEach(catalog.sections, id: \.id) { section in
+                    Button([section.id, section.preview].joined(separator: " · ")) {
+                        prepareExternalRequest(catalog, section: section)
+                    }
+                }
+            }
+        }
+        .sheet(item: $externalRequest) { request in
+            HWPChatGPTTrialView(request: request) { plan in
+                let result = try onApply(plan)
+                chat.appendNotice(result)
+                chat.input = ""
+            }
+        }
+    }
+
+    private func prepareExternalRequest(_ catalog: WordAIRetrievalCatalog, section: WordAIRetrievalCatalog.Section?) {
+        let selection = section.map {
+            WordAIRetrievalPlan(intent: .retrieve, assistantMessage: $0.id, sectionIDs: [$0.id], blockIDs: [])
+        }
+        guard let snapshot = snapshotProvider(chat.input, catalog, selection) else {
+            chat.appendNotice(AppLocalization.string("현재 한글 문서 구조를 읽을 수 없습니다."))
+            return
+        }
+        do { externalRequest = try HWPChatGPTRequest(snapshot: snapshot, instruction: chat.input) }
+        catch { chat.appendNotice(error.localizedDescription) }
+    }
+    #endif
 
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 8) {

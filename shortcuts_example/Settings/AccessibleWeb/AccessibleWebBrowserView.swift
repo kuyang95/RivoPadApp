@@ -13,6 +13,8 @@ struct AccessibleWebBrowserView: View {
     @State private var listening = false
     @State private var ownsRecording = false
     @State private var speechTask: Task<Void, Never>?
+    private var initialAIDraft = ""
+    private var reviewAIReply: ((String) -> Void)?
     private var embedded = false
     private var contentActive = true
     private var ownsSession = true
@@ -20,9 +22,12 @@ struct AccessibleWebBrowserView: View {
     private var onExpand: (() -> Void)?
     private var onClose: (() -> Void)?
 
-    init(initialQuery: String? = nil, easyYouTube: Bool = false, newsArticle: Bool = false, easyMail: Bool = false, aiWeb: Bool = false) {
+    init(initialQuery: String? = nil, easyYouTube: Bool = false, newsArticle: Bool = false, easyMail: Bool = false, aiWeb: Bool = false, initialAIPlatform: EasyAIPlatform? = nil,
+         initialAIDraft: String = "", reviewAIReply: ((String) -> Void)? = nil) {
+        self.initialAIDraft = initialAIDraft
+        self.reviewAIReply = reviewAIReply
         _browser = StateObject(wrappedValue: AccessibleWebBrowserModel(easyYouTube: easyYouTube, newsArticle: newsArticle,
-            easyMail: easyMail, aiWeb: aiWeb, initialQuery: initialQuery))
+            easyMail: easyMail, aiWeb: aiWeb, initialQuery: initialQuery, initialAIPlatform: initialAIPlatform))
         _address = State(initialValue: initialQuery ?? "https://www.google.com")
     }
 
@@ -40,7 +45,7 @@ struct AccessibleWebBrowserView: View {
     var body: some View {
         Group {
             if browser.aiWeb {
-                EasyAIBrowserView(browser: browser, onClose: close)
+                EasyAIBrowserView(browser: browser, initialDraft: initialAIDraft, reviewReply: reviewAIReply, onClose: close)
             } else if browser.easyMail {
                 EasyMailBrowserView(browser: browser, embedded: embedded, onClose: close, dialogColorScheme: colorScheme,
                                     showsInboxBackButton: !embedded || showsMailInboxBackButton, contentActive: contentActive)
