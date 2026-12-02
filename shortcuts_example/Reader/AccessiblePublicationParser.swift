@@ -27,12 +27,13 @@ nonisolated enum AccessiblePublicationParserError:
 
 nonisolated enum AccessiblePublicationParser {
     static func parse(data: Data) throws -> EPUBBook {
-        let archive = try EPUBArchive(data: data)
+        try parse(archive: EPUBArchive(data: data))
+    }
+
+    static func parse(archive: EPUBArchive) throws -> EPUBBook {
         switch detect(in: archive) {
         case .epub:
-            return try EPUBBookParser.parse(
-                data: data
-            )
+            return try EPUBBookParser.parse(archive: archive)
         case .daisy202(let nccPath):
             return try parseDaisy202(
                 archive: archive,

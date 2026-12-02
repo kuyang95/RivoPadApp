@@ -315,18 +315,20 @@ private nonisolated final class NewsRSSParser: NSObject, XMLParserDelegate {
         return iso.date(from: text) ?? isoFractional.date(from: text) ?? dates.lazy.compactMap { $0.date(from: text) }.first
     }
     init(source: NewsSource) { self.source = source; super.init() }
+    private static let entities = ["amp": "&", "quot": "\"", "apos": "'", "lt": "<", "gt": ">", "nbsp": " ",
+            "ndash": "–", "mdash": "—", "hellip": "…", "lsquo": "‘", "rsquo": "’", "ldquo": "“", "rdquo": "”", "middot": "·", "copy": "©"]
+    private static let entityPattern = try! NSRegularExpression(pattern: "&(#(?:[xX][0-9a-fA-F]+|[0-9]+)|[a-zA-Z]+);")
+
     static func clean(_ value: String) -> String {
         var text = String(value.prefix(12_000))
-        let entities = ["amp": "&", "quot": "\"", "apos": "'", "lt": "<", "gt": ">", "nbsp": " ",
-            "ndash": "–", "mdash": "—", "hellip": "…", "lsquo": "‘", "rsquo": "’", "ldquo": "“", "rdquo": "”", "middot": "·", "copy": "©"]
-        let pattern = try? NSRegularExpression(pattern: "&(#(?:[xX][0-9a-fA-F]+|[0-9]+)|[a-zA-Z]+);")
         for _ in 0..<6 {
+            if !text.contains("<") && !text.contains("&") { break }
             let previous = text
             // Strip active blocks before tags, decode entities, then strip again on the next pass.
             text = text.replacingOccurrences(of: "(?is)<(script|style)\\b[^>]*>.*?</\\1\\s*>", with: " ", options: .regularExpression)
                 .replacingOccurrences(of: "(?is)<\\s*/?\\s*[a-z!][^>]*(?:>|$)", with: " ", options: .regularExpression)
-            if let pattern {
-                let matches = pattern.matches(in: text, range: NSRange(text.startIndex..., in: text))
+            if text.contains("&") {
+                let matches = entityPattern.matches(in: text, range: NSRange(text.startIndex..., in: text))
                 for match in matches.reversed() {
                     guard let range = Range(match.range(at: 1), in: text), let full = Range(match.range, in: text) else { continue }
                     let key = String(text[range])
@@ -424,11 +426,13 @@ private nonisolated final class NewsRSSParser: NSObject, XMLParserDelegate {
         }
         var result: [NewsArticle] = [], counts: [NewsSource: Int] = [:]
         var keys: [String: TitleSignature] = [:]
-        for article in articles { keys[article.url] = signature(article.title) }
+        let titleByURL = Dictionary(articles.map { ($0.url, $0.title) }, uniquingKeysWith: { _, last in last })
         var titles = Set<String>(), urls = Set<String>(), near: [[String]: [NewsArticle]] = [:]
         for article in sorted where counts[article.source, default: 0] < maxPerSource {
-            guard let key = keys[article.url] else { continue }
-            if urls.contains(article.url) || titles.contains(key.text) || near[key.numbers, default: []].contains(where: { duplicates($0, article, keys: keys) }) { continue }
+            guard !urls.contains(article.url), let title = titleByURL[article.url] else { continue }
+            let key = keys[article.url] ?? signature(title)
+            keys[article.url] = key
+            if titles.contains(key.text) || near[key.numbers, default: []].contains(where: { duplicates($0, article, keys: keys) }) { continue }
             result.append(article); counts[article.source, default: 0] += 1
             urls.insert(article.url); titles.insert(key.text); near[key.numbers, default: []].append(article)
             if result.count == maxItems { break }
@@ -458,17 +462,9 @@ private nonisolated final class NewsRSSParser: NSObject, XMLParserDelegate {
         guard let url = source.feed(category) else { throw URLError(.unsupportedURL) }
         var request = URLRequest(url: url)
         request.timeoutInterval = 12; request.setValue("application/rss+xml, application/xml, text/xml", forHTTPHeaderField: "Accept")
-        let (bytes, response) = try await URLSession.shared.bytes(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        var data = Data()
-        let deadline = ContinuousClock.now.advanced(by: .seconds(15))
-        for try await byte in bytes {
-            try Task.checkCancellation()
-            if ContinuousClock.now > deadline { throw URLError(.timedOut) }
-            if data.count >= 2 * 1024 * 1024 { throw URLError(.dataLengthExceedsMaximum) }
-            data.append(byte)
+        let payload = try await MediaHTTPBody.read(request, limit: 2 * 1024 * 1024, bodyTimeout: .seconds(15)) {
+            $0.statusCode == 200
         }
-        let payload = data
         let task = Task.detached(priority: .utility) { try parse(payload, source: source) }
         return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }

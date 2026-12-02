@@ -10,6 +10,8 @@ final class EasyYouTubeTests: XCTestCase {
         for easyYouTube in [false, true] {
             let browser = AccessibleWebBrowserModel(easyYouTube: easyYouTube, embedded: true)
             let web = browser.webView
+            // Exercise the standalone in-page fallback with the simulated provider document.
+            web.configuration.userContentController.removeScriptMessageHandler(forName: "rivoHomeFeed", contentWorld: .page)
             web.stopLoading()
             web.loadHTMLString("""
             <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><script>window.ytcfg={get:key=>key==='LOGGED_IN'?true:undefined};</script></head>
@@ -43,10 +45,36 @@ final class EasyYouTubeTests: XCTestCase {
         }
     }
 
+    func testRecommendationsAndSubscriptionsRenderInLocalDocument() async throws {
+        let browser = AccessibleWebBrowserModel(easyYouTube: true, embedded: true)
+        defer { browser.shutdown() }
+        let source = browser.webView
+        let fixtureWindow = try showWebFixture(source)
+        defer { fixtureWindow.isHidden = true }
+        source.stopLoading()
+        source.loadHTMLString(Self.feedHTML, baseURL: URL(string: EasyYouTubePage.home))
+        let home = try XCTUnwrap(browser.localHomeView)
+        let cards = "document.querySelector('[data-rivo-you-tube-home]')?.shadowRoot.querySelectorAll('.card').length"
+        try await waitForLogin(home, expression: cards + "===16")
+        let location = try await home.evaluateJavaScript("location.href") as? String
+        XCTAssertEqual(location, "about:blank")
+        let providerCardCount = try await source.evaluateJavaScript(cards) as? Int
+        XCTAssertEqual(providerCardCount, 0)
+        let root = "document.querySelector('[data-rivo-you-tube-home]').shadowRoot"
+        _ = try await home.evaluateJavaScript(root + ".querySelector('[data-section=subscriptions]').click()")
+        try await waitForLogin(home, expression: root + ".querySelector('[aria-current=page]').dataset.section==='subscriptions' && " + root + ".querySelector('.title').textContent==='구독 영상'")
+        let providerPath = try await source.evaluateJavaScript("location.pathname") as? String
+        XCTAssertEqual(providerPath, "/feed/subscriptions")
+        _ = try await home.evaluateJavaScript(root + ".querySelector('[data-section=home]').click()")
+        try await waitForLogin(home, expression: root + ".querySelector('[aria-current=page]').dataset.section==='home'")
+    }
+
     func testEmbeddedFeedRetainsThumbnailsAndScrollAndUsesHiddenNativeTabs() async throws {
         let browser = AccessibleWebBrowserModel(easyYouTube: true, embedded: true)
         defer { browser.shutdown() }
         let web = browser.webView
+        // Exercise the standalone in-page fallback with the simulated provider document.
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "rivoHomeFeed", contentWorld: .page)
         web.frame = CGRect(x: 0, y: 0, width: 900, height: 700)
         let fixtureWindow = try showWebFixture(web)
         defer { fixtureWindow.isHidden = true }
@@ -82,25 +110,14 @@ final class EasyYouTubeTests: XCTestCase {
           && root.getElementById('query').getAttribute('aria-label')==='영상 검색' && !root.querySelector('label[for="query"]');})()
         """) as? Bool
         XCTAssertEqual(subscriptionFocus, true)
-        _ = try await web.evaluateJavaScript("history.pushState({},'', '/shorts/dQw4w9WgXcQ');window.__rivoYouTubePrototype.navigate('shorts');true")
-        try await waitForLogin(web, expression: "location.pathname==='/shorts/dQw4w9WgXcQ' && window.__rivoYouTubePrototype.state().pending===null && document.querySelector('[data-rivo-you-tube-home]').inert")
-        _ = try await web.evaluateJavaScript("const next=document.createElement('button');next.id='fixture-next';next.setAttribute('aria-label','다음 동영상');next.setAttribute('aria-disabled','true');document.body.appendChild(next);true")
-        try await waitForLogin(web, expression: "document.querySelector('[data-rivo-official-player]')?.shadowRoot.getElementById('short-next')?.disabled===true")
-        _ = try await web.evaluateJavaScript("document.getElementById('fixture-next').removeAttribute('aria-disabled');true")
-        try await waitForLogin(web, expression: "document.querySelector('[data-rivo-official-player]')?.shadowRoot.getElementById('short-next')?.disabled===false")
-        _ = try await web.evaluateJavaScript("document.querySelector('[data-rivo-official-player]').shadowRoot.getElementById('short-next').click();true")
-        try await waitForLogin(web, expression: "window.__rivoYouTubePrototype.state().pending==='shorts' && document.querySelector('[data-rivo-official-player]').shadowRoot.querySelector('.short-actions').inert")
-        _ = try await web.evaluateJavaScript("window.rivoRealNow=Date.now;Date.now=()=>window.rivoRealNow()+13000;true")
-        try await waitForLogin(web, expression: "window.__rivoYouTubePrototype.state().pending===null && !document.querySelector('[data-rivo-official-player]').shadowRoot.querySelector('.short-actions').inert")
-        _ = try await web.evaluateJavaScript("Date.now=window.rivoRealNow;window.rivoShortFrame=document.querySelector('[data-rivo-official-player]').shadowRoot.querySelector('iframe');document.getElementById('fixture-next').onclick=()=>history.pushState({},'', '/shorts/dQw4w9WgXcR');true")
-        _ = try await web.evaluateJavaScript("document.querySelector('[data-rivo-official-player]').shadowRoot.getElementById('short-next').click();true")
-        try await waitForLogin(web, expression: "location.pathname==='/shorts/dQw4w9WgXcR' && window.rivoLoadedVideo==='dQw4w9WgXcR' && document.querySelector('[data-rivo-official-player]').shadowRoot.querySelector('iframe')===window.rivoShortFrame && window.__rivoYouTubePrototype.state().pending===null")
     }
 
     func testEmbeddedYouTubeSwipeUsesNativePageCallbackAndKeepsVerticalAndRangeGestures() async throws {
         let browser = AccessibleWebBrowserModel(easyYouTube: true, embedded: true)
         defer { browser.shutdown() }
         let web = browser.webView
+        // Exercise the standalone in-page fallback with the simulated provider document.
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "rivoHomeFeed", contentWorld: .page)
         web.frame = CGRect(x: 0, y: 0, width: 900, height: 1000)
         let fixtureWindow = try showWebFixture(web)
         defer { fixtureWindow.isHidden = true }
@@ -213,7 +230,16 @@ final class EasyYouTubeTests: XCTestCase {
     </body></html>
     """#
 
-    func testPortraitAutoplayChannelCommentsAndSimpleControls() async throws {
+    func testOriginalShortsHasNoRivoPlayerOrInertBody() async throws {
+        let browser = AccessibleWebBrowserModel(easyYouTube: true)
+        defer { browser.shutdown() }
+        let web = browser.webView
+        web.stopLoading()
+        web.loadHTMLString("<body><video></video></body>", baseURL: URL(string: "https://m.youtube.com/shorts/dQw4w9WgXcQ"))
+        try await waitForLogin(web, expression: "location.pathname.startsWith('/shorts/') && window.__rivoYouTubePrototype?.startupReady() && !document.body.inert && !window.__rivoOfficialPlayer && !document.querySelector('[data-rivo-you-tube-home]')")
+    }
+
+    func testChannelCommentsAndSimpleControls() async throws {
         let browser = AccessibleWebBrowserModel(easyYouTube: true, embedded: true)
         defer { browser.shutdown() }
         let web = browser.webView
@@ -223,27 +249,6 @@ final class EasyYouTubeTests: XCTestCase {
         web.stopLoading()
         web.loadHTMLString(Self.watchHTML, baseURL: URL(string: EasyYouTubePage.home))
         try await waitForLogin(web, expression: "!!window.__rivoYouTubePrototype && document.readyState==='complete'")
-        _ = try await web.evaluateJavaScript("history.pushState({},'', '/shorts/dQw4w9WgXcQ');window.__rivoYouTubePrototype.navigate('shorts');true")
-        try await waitForLogin(web, expression: "window.rivoPlayRequested===true && !!document.querySelector('[data-rivo-official-player]')")
-        let simplified = try await web.evaluateJavaScript("""
-        (()=>{const r=document.querySelector('[data-rivo-official-player]').shadowRoot,screen=r.querySelector('.screen').getBoundingClientRect();
-        return screen.width>=200 && screen.height>=360 && screen.height>screen.width*1.5 && ['close','back','play','forward','captions','native-access'].every(id=>!r.getElementById(id))
-        && !r.textContent.includes('시험판') && r.getElementById('speed').selectedOptions[0].textContent==='1×'
-        && window.rivoPlayerOptions.playerVars.autoplay===1 && window.rivoPlayerOptions.playerVars.controls===1 && window.rivoPlayerOptions.playerVars.cc_load_policy===0
-        && !r.getElementById('channel') && !r.querySelector('.comment') && r.querySelectorAll('.short-actions button').length===2;})()
-        """) as? Bool
-        XCTAssertEqual(simplified, true)
-        let fullShort = try await web.evaluateJavaScript("""
-        (()=>{const r=document.querySelector('[data-rivo-official-player]').shadowRoot;
-        const screen=r.querySelector('.screen').getBoundingClientRect(),main=r.querySelector('main');
-        const controls=r.querySelector('.short-actions').getBoundingClientRect(), style=getComputedStyle(main);
-        const innerHeight=Math.min(main.clientHeight,window.visualViewport?.height||window.innerHeight)-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom);
-        const innerWidth=main.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
-        const expected=Math.min(innerWidth*16/9,innerHeight-controls.height-parseFloat(style.rowGap));
-        return r.getElementById('official-title').hidden && r.querySelector('.timeline').hidden && r.getElementById('status').hidden
-          && Math.abs(r.querySelector('.screen').offsetHeight-expected)<3 && screen.bottom<controls.top;})()
-        """) as? Bool
-        XCTAssertEqual(fullShort,true)
         _ = try await web.evaluateJavaScript("window.__rivoOfficialPlayer.open({videoId:'dQw4w9WgXcQ',title:'일반 영상'});true")
         try await waitForLogin(web, expression: "document.querySelector('[data-rivo-official-player]')?.shadowRoot.getElementById('speed')?.disabled===false")
         _ = try await web.evaluateJavaScript("window.rivoPlayerEvents.onStateChange({data:0});true")
@@ -257,7 +262,7 @@ final class EasyYouTubeTests: XCTestCase {
          && getComputedStyle(r.getElementById('more-comments')).borderTopWidth==='0px' && r.getElementById('status').textContent==='';})()
         """) as? Bool
         XCTAssertEqual(cleanPresentation,true)
-        _ = try await web.evaluateJavaScript("const r=document.querySelector('[data-rivo-official-player]').shadowRoot;r.getElementById('more-comments').click();r.getElementById('speed').value='1.5';r.getElementById('speed').dispatchEvent(new Event('change'));r.getElementById('seek').value=25;r.getElementById('seek').dispatchEvent(new Event('change'));true")
+        _ = try await web.evaluateJavaScript("const r=document.querySelector('[data-rivo-official-player]').shadowRoot;r.getElementById('more-comments').click();r.getElementById('speed').click();r.querySelector('.speed-choice[data-rate=\"1.5\"]').click();r.getElementById('seek').value=25;r.getElementById('seek').dispatchEvent(new Event('change'));true")
         let more = try await web.evaluateJavaScript("document.querySelector('[data-rivo-official-player]').shadowRoot.querySelectorAll('.comment').length===8 && window.rivoPlaybackRate===1.5 && window.rivoSeek===25") as? Bool
         XCTAssertEqual(more, true)
         _ = try await web.evaluateJavaScript("window.__rivoOfficialPlayer.open({videoId:'dQw4w9WgXcQ',onChannel:url=>window.rivoChannelTarget=url});document.querySelector('[data-rivo-official-player]').shadowRoot.getElementById('channel').click();true")
@@ -368,6 +373,8 @@ final class EasyYouTubeTests: XCTestCase {
         let browser = AccessibleWebBrowserModel(easyYouTube: true)
         defer { browser.shutdown() }
         let web = browser.webView
+        // Exercise the standalone in-page fallback with the simulated provider document.
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "rivoHomeFeed", contentWorld: .page)
         let fixtureWindow = try showWebFixture(web)
         defer { fixtureWindow.isHidden = true }
         web.stopLoading()

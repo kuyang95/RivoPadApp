@@ -6,6 +6,7 @@ final class RatioBrowserWidgetSession: ObservableObject {
     @Published var browser: AccessibleWebBrowserModel?
     @Published var expanded = false
     private var appearanceObservation: AnyCancellable?
+    private var shortsObservation: AnyCancellable?
     private var mailObservation: AnyCancellable?
     let easyYouTube: Bool
     let easyMail: Bool
@@ -14,6 +15,12 @@ final class RatioBrowserWidgetSession: ObservableObject {
         guard browser == nil else { return }
         let model = AccessibleWebBrowserModel(easyYouTube: easyYouTube, embedded: true, easyMail: easyMail)
         browser = model
+        if easyYouTube {
+            shortsObservation = model.$currentAddress
+                .map { AccessibleWebBrowserModel.isYouTubeShorts(URL(string: $0)) }
+                .removeDuplicates()
+                .sink { [weak self] shown in self?.expanded = shown }
+        }
         if easyMail {
             mailObservation = model.$mailStart
                 .combineLatest(model.$mailEntryEditing, model.$mailProvider, model.$mailAuthenticating)
@@ -25,7 +32,7 @@ final class RatioBrowserWidgetSession: ObservableObject {
         }
     }
     func pause() { browser?.pauseMedia() }
-    func shutdown() { mailObservation = nil; appearanceObservation = nil; browser?.shutdown(); browser = nil; expanded = false }
+    func shutdown() { shortsObservation = nil; mailObservation = nil; appearanceObservation = nil; browser?.shutdown(); browser = nil; expanded = false }
 }
 
 @MainActor
@@ -52,8 +59,13 @@ struct RatioBrowserWidgetView: View {
         }
         .task(id: active) {
             if active {
-                session.start(); session.browser?.setContentActive(scenePhase == .active); session.browser?.onLauncherPageTurn = onPageTurn
-                session.browser?.onLauncherPageDrag = onPageDrag; session.browser?.onLauncherPageDragEnd = onPageDragEnd
+                session.start(); session.browser?.setContentActive(scenePhase == .active); session.browser?.onLauncherPageTurn = { [weak model = session.browser, onPageTurn] delta in if model?.showingShorts == false { onPageTurn(delta) } }
+                session.browser?.onLauncherPageDrag = onPageDrag.map { drag in
+                    { [weak model = session.browser] delta in if model?.showingShorts == false { drag(delta) } }
+                }
+                session.browser?.onLauncherPageDragEnd = onPageDragEnd.map { finish in
+                    { [weak model = session.browser] cancelled in if model?.showingShorts == false { finish(cancelled) } }
+                }
             }
             else {
                 session.browser?.onLauncherPageTurn = nil; session.browser?.onLauncherPageDrag = nil
@@ -63,13 +75,17 @@ struct RatioBrowserWidgetView: View {
         .task(id: preview) { if preview { session.start(); if !active { session.browser?.setContentActive(false) } } }
         .onChange(of: scenePhase) { _, phase in session.browser?.setContentActive(active && phase == .active) }
         .onDisappear {
-            session.browser?.onLauncherPageTurn = nil; session.browser?.onLauncherPageDrag = nil
-            session.browser?.onLauncherPageDragEnd = nil; session.pause()
+            if !session.expanded {
+                session.browser?.onLauncherPageTurn = nil; session.browser?.onLauncherPageDrag = nil
+                session.browser?.onLauncherPageDragEnd = nil; session.pause()
+            }
         }
-        .fullScreenCover(isPresented: $session.expanded) {
+        .fullScreenCover(isPresented: Binding(get: { active && session.expanded }, set: { _ in })) {
             if let browser = session.browser {
                 AccessibleWebBrowserView(browser: browser, ownsSession: false,
-                    onClose: { session.expanded = false })
+                    onClose: onClose)
+                    .interactiveDismissDisabled()
+                    .onAppear { browser.setContentActive(active && scenePhase == .active) }
             }
         }
     }

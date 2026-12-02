@@ -66,6 +66,140 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     @Published private(set) var canGoBack = false
     @Published private(set) var canGoForward = false
     @Published private(set) var isLoading = false
+    private var feedPlayerID: String?
+    private var feedPlayerTitle = ""
+    private weak var feedPlayer: WKWebView?
+    private var parkedFeedValid = false
+    private let feedPlaybackHandler = YouTubeFeedPlaybackHandler()
+
+    @Published private(set) var localHomeVisible = false
+    private var homeSurface: YouTubeHomeSurface?
+    var localHomeView: WKWebView? { homeSurface?.view }
+    private var homePayloadPath: String?
+    private var homePayload: String?
+    private var focusReturningVideo = false
+    private var renderedHomePayload: String?
+
+    private func prepareHomeSurface() {
+        guard homeSurface == nil else { return }
+        let surface = YouTubeHomeSurface(embedded: embedded, onReady: { [weak self] in self?.displayHome() },
+            onAction: { [weak self] action, value in self?.homeAction(action, value) },
+            onFailure: { [weak self] in self?.useWebHome() })
+        homeSurface = surface
+        if embedded {
+            launcherSwipes[ObjectIdentifier(surface.view)] = LauncherWebPageSwipe(webView: surface.view,
+                drag: { [weak self] in self?.onLauncherPageDrag?($0) },
+                end: { [weak self] cancel in
+                    guard let finish = self?.onLauncherPageDragEnd else { return false }
+                    finish(cancel); return true
+                }) { [weak self] in self?.onLauncherPageTurn?($0) }
+        }
+    }
+
+    private func clearHomeSurface() {
+        localHomeVisible = false
+        focusReturningVideo = false
+        homePayload = nil
+        renderedHomePayload = nil
+        if let view = localHomeView {
+            launcherSwipes.removeValue(forKey: ObjectIdentifier(view))
+            view.stopLoading()
+        }
+        homeSurface = nil
+    }
+
+    private func useWebHome() {
+        clearHomeSurface()
+        webView.evaluateJavaScript("window.__rivoYouTubePrototype?.useWebHome()", completionHandler: nil)
+    }
+
+    fileprivate func receiveHome(_ payload: String, from view: WKWebView) -> Bool {
+        guard view === webView, view === windows.first, Self.isYouTubeFeedURL(view.url) else { return false }
+        guard payload != "null" else { clearHomeSurface(); return true }
+        guard payload.utf8.count <= 1_048_576 else { useWebHome(); return false }
+        guard let data = payload.data(using: .utf8),
+              let feed = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let path = feed["path"] as? String, path == view.url?.path else { return false }
+        homePayloadPath = path
+        homePayload = payload
+        prepareHomeSurface()
+        displayHome()
+        return true
+    }
+
+    private func displayHome() {
+        guard let surface = homeSurface, surface.ready, let payload = homePayload,
+              webView === windows.first, Self.isYouTubeFeedURL(webView.url, matching: homePayloadPath) else { return }
+        if renderedHomePayload == payload { localHomeVisible = true; return }
+        surface.view.pageZoom = webView.pageZoom
+        surface.view.callAsyncJavaScript("""
+            window.__rivoYouTubePrototype.setUIScale(scale);
+            return window.__rivoYouTubePrototype.displayHome(JSON.parse(payload));
+            """, arguments: ["scale": Double(zoomPercent) / 100, "payload": payload], in: nil, in: .page) { [weak self, weak surface] result in
+            guard let self, let surface, surface === self.homeSurface, self.homePayload == payload,
+                  self.webView === self.windows.first, Self.isYouTubeFeedURL(self.webView.url, matching: self.homePayloadPath) else { return }
+            guard (try? result.get()) as? Bool == true else { self.useWebHome(); return }
+            self.renderedHomePayload = payload
+            self.localHomeVisible = true
+        }
+    }
+
+    func restoreHomeFocus() {
+        guard localHomeVisible, focusReturningVideo, youtubeContentActive else { return }
+        focusReturningVideo = false
+        localHomeView?.evaluateJavaScript("window.__rivoYouTubePrototype.restoreLocalFocus()", completionHandler: nil)
+    }
+
+    private func homeAction(_ action: String, _ value: String) {
+        guard localHomeVisible, youtubeContentActive, Self.isYouTubeFeedURL(webView.url, matching: homePayloadPath) else { return }
+        switch action {
+        case "close": exitRequested = true
+        case "voice": voiceSearchRequested = true
+        case "search": performVoiceSearch(String(value.prefix(200)))
+        case "play", "home", "subscriptions", "shorts", "refresh", "more":
+            if action != "more" { localHomeVisible = false }
+            if action != "play" && action != "more" { homePayload = nil }
+            focusReturningVideo = action == "play"
+            let source = webView
+            source.callAsyncJavaScript("return window.__rivoYouTubePrototype?.homeAction(action,value);",
+                arguments: ["action":action,"value":value], in: nil, in: .page) { [weak self] result in
+                    if (try? result.get()) as? Bool != true, self?.webView === source { source.reload() }
+                }
+        default: break
+        }
+    }
+
+    fileprivate func playHomeVideo(_ id: String, title: String, in view: WKWebView) -> Bool {
+        guard easyYouTube, youtubeContentActive, !googleSessionClosed, view === webView,
+              feedPlayer == nil, windows.count == 1, Self.isYouTubeFeedURL(view.url),
+              id.range(of: #"^[A-Za-z0-9_-]{11}$"#, options: .regularExpression) != nil,
+              !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, title.utf8.count <= 4096 else { return false }
+        feedPlayerID = id
+        feedPlayerTitle = title
+        parkedFeedValid = true
+        view.evaluateJavaScript("window.__rivoYouTubePrototype?.setActive(false)", completionHandler: nil)
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = Self.youtubeStore
+        configuration.defaultWebpagePreferences.preferredContentMode = .mobile
+        configuration.allowsInlineMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        let player = WKWebView(frame: .zero, configuration: configuration)
+        feedPlayer = player
+        configure(player)
+        windows.append(player)
+        webView = player
+        youtubePlaybackLoading = true
+        observeActiveWindow()
+        navigate(EasyYouTubePage.home + "watch?v=" + id)
+        return true
+    }
+
+    private static func isYouTubeFeedURL(_ url: URL?, matching path: String? = nil) -> Bool {
+        guard let url else { return false }
+        return url.scheme == "https" && ["m.youtube.com", "www.youtube.com", "youtube.com"].contains(url.host ?? "")
+            && ["/", "/feed/subscriptions"].contains(url.path) && (path == nil || url.path == path)
+    }
+
     private var youtubeNavigation = 0
     @Published private(set) var youtubeReady = false
     @Published private(set) var youtubePlaybackLoading = false
@@ -123,7 +257,13 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     @Published var errorMessage: String?
 
     // Page zoom preferences remain local to each open screen.
-    let defaultZoomPercent: Int
+    private let deviceZoomPercent: Int
+    private func usesSiteView(_ url: URL?) -> Bool {
+        guard usesBrowserPreparation, let url else { return false }
+        return !AccessibleWebAddress.isGoogleSearchPage(url.absoluteString)
+    }
+    var showsSiteView: Bool { usesSiteView(URL(string: currentAddress)) }
+    var defaultZoomPercent: Int { showsSiteView ? 100 : deviceZoomPercent }
     @Published private(set) var zoomPercent: Int
     private var siteZoom: [String: Int] = [:]
     private var windows: [WKWebView] = []
@@ -177,19 +317,26 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     func toggleMailAppearance() {
         resetMailReaderActions()
         mailEnhanced.toggle()
-        windows.forEach { $0.evaluateJavaScript(mailBootstrap, completionHandler: nil) }
+        for view in windows {
+            installScript(in: view)
+            updatePage(in: view)
+        }
+    }
+    private var mailSettings: String {
+        let language = AppLanguage.current().localizationCode ?? "ko"
+        let supported = ["ko", "en", "ja"].contains(language) ? language : "ko"
+        return "window.__rivoMailView?.set({palette:'\(palette.rawValue)',enabled:\(mailEnhanced),language:'\(supported)'});window.__rivoNaverMailLogin?.set(\(mailEnhanced));window.__rivoMailSecurity?.set(\(mailEnhanced));" +
+            "window.__rivoOfficialMailForm?.setEnhanced(\(mailEnhanced));window.__rivoMailAppearance?.set(\(mailEnhanced));"
     }
     private var mailBootstrap: String {
-        let signIn = GoogleSignInPage.source + "\n" + NaverMailLoginAppearance.source + "\n" + MailSecurityPage.source
-            + "\n" + EasyMailPage.officialForm
-            + "\nwindow.__rivoNaverMailLogin?.set(\(mailEnhanced));window.__rivoMailSecurity?.set(\(mailEnhanced));window.__rivoOfficialMailForm?.setEnhanced(\(mailEnhanced));"
+        let signIn = GoogleSignInPage.source + "\n" + NaverMailLoginAppearance.source + "\n" + MailSecurityPage.source + "\n" + EasyMailPage.officialForm
         let theme = AccessibleWebTheme.colors
         let reader = EasyMailPage.source
             .replacingOccurrences(of: "__RIVO_MAIL_ACTION_FILL__", with: AccessibleWebTheme.hex(theme.searchFill(colorKey: "lemon")))
             .replacingOccurrences(of: "__RIVO_MAIL_ACTION_INK__", with: AccessibleWebTheme.hex(theme.ink))
         return AccessibleWebTheme.script + signIn + "\n" + reader
-            + "\nif(window.__rivoMailHost){" + AccessibleWebAppearance.source
-            + "\nwindow.__rivoMailAppearance?.set(\(mailEnhanced));}"
+            + "\n" + ServiceViewScripts.presentation + "\n" + ServiceViewScripts.mail
+            + "\nif(window.__rivoMailHost){" + AccessibleWebAppearance.source + "\n}\n" + mailSettings + "\nwindow.__rivoMediaInstalled=true;"
     }
     var mailSignIn: Bool {
         guard easyMail, !mailStart, let url = URL(string: currentAddress), url.scheme == "https", let host = url.host else { return false }
@@ -198,7 +345,22 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     @Published private(set) var mailDirectConnection = false
     @Published private(set) var mailInbox = false
     @Published private(set) var mailAccounts: [MailAccount] = []
-    @Published var mailInboxResults: [MailInboxKey: MailInboxResult] = [:]
+    @Published var mailInboxResults: [MailInboxKey: MailInboxResult] = [:] {
+        didSet { orderedInbox = nil }
+    }
+    private var orderedInbox: (keys: [MailInboxKey], items: [MailInboxItem])?
+
+    func orderedMessages(for keys: [MailInboxKey]) -> [MailInboxItem] {
+        if let orderedInbox, orderedInbox.keys == keys { return orderedInbox.items }
+        let items = keys.flatMap { key -> [MailInboxItem] in
+            if case .loaded(let items, _, _) = mailInboxResults[key] { return items }
+            return []
+        }.enumerated().sorted {
+            $0.element.received == $1.element.received ? $0.offset < $1.offset : $0.element.received > $1.element.received
+        }.map(\.element)
+        orderedInbox = (keys, items)
+        return items
+    }
     private var mailStoreIdentifier = EasyMailPage.storeIdentifier
     @Published var mailChoosingProvider = false
     @Published var mailEntryEditing = false
@@ -293,12 +455,60 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         openMailAccount(MailAccounts.account(provider, address: address.trimmingCharacters(in: .whitespacesAndNewlines)))
     }
 
-    func openMailAccount(_ account: MailAccount, target: String? = nil, compose: Bool = false) {
+    @Published private(set) var pendingMailURL: String?
+    private var wantedMailFolder: MailInboxKey?
+    private var preparedMailFolder: (key: MailInboxKey, page: WKWebView, url: URL)?
+    private var mailRouteGeneration = 0
+
+    private static func isNaverMailURL(_ url: URL) -> Bool {
+        url.scheme == "https" && ["mail.naver.com", "m.mail.naver.com"].contains(url.host ?? "")
+            && url.user == nil && url.password == nil && (url.port == nil || url.port == 443)
+    }
+
+    private static func matchesNaverMessage(_ selected: String, _ current: URL?) -> Bool {
+        guard let source = URL(string: selected), let current, isNaverMailURL(current), isNaverMailURL(source) else { return false }
+        return source.path == current.path && source.path.range(of: #"^/v2/read/[0-9]+/[0-9]+/?$"#, options: .regularExpression) != nil
+    }
+
+    func selectMailFolder(_ key: MailInboxKey?) {
+        wantedMailFolder = key
+        if preparedMailFolder?.key != key { discardMailFolder() }
+    }
+
+    private func discardMailFolder() {
+        guard let prepared = preparedMailFolder else { return }
+        preparedMailFolder = nil
+        prepared.page.stopLoading()
+        if mailInbox && prepared.page === webView {
+            prepared.page.load(URLRequest(url: URL(string: "about:blank")!))
+        }
+    }
+
+    func retainMailFolder(_ key: MailInboxKey, page: WKWebView) -> Bool {
+        guard mailInbox, youtubeContentActive, wantedMailFolder == key,
+              let url = page.url, Self.isNaverMailURL(url),
+              url.path == "/v2/folders/\(key.folder.rawValue)" else { return false }
+        discardMailFolder()
+        preparedMailFolder = (key, page, url)
+        return true
+    }
+
+    func openMailAccount(_ account: MailAccount, target: String? = nil, compose: Bool = false,
+                         folder: MailFolder? = nil) {
         guard MailWebLogout.shared.storeInProgress != account.storeIdentifier else { return }
         if account.storeIdentifier == EasyYouTubePage.storeIdentifier {
             googleLogoutVersion = MailWebLogout.shared.version(account.storeIdentifier)
         }
         resetMailReaderActions()
+        mailRouteGeneration += 1
+        let generation = mailRouteGeneration
+        pendingMailURL = nil
+        let warm = preparedMailFolder.flatMap { candidate in
+            folder.map { MailInboxKey(account: account, folder: $0) } == candidate.key &&
+                candidate.page.url == candidate.url && account.provider.id == "naver" &&
+                target.map { Self.matchesNaverMessage($0, URL(string: $0)) } == true ? candidate : nil
+        }
+        if warm == nil { discardMailFolder() }
         let provider = account.provider
         let address = account.address
         mailInbox = false
@@ -317,17 +527,18 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         mailPasswordRequired = false
         mailLoginError = nil
         while hasPopup { closePopup() }
-        if mailStoreIdentifier != account.storeIdentifier {
+        if mailStoreIdentifier != account.storeIdentifier || (warm != nil && warm?.page !== webView) {
             webView.stopLoading()
             webView.navigationDelegate = nil
             webView.uiDelegate = nil
             launcherSwipes.removeValue(forKey: ObjectIdentifier(webView))
             mailStoreIdentifier = account.storeIdentifier
-            webView = WKWebView(frame: .zero, configuration: Self.mailConfiguration(account.storeIdentifier))
+            webView = warm?.page ?? WKWebView(frame: .zero, configuration: Self.mailConfiguration(account.storeIdentifier))
             configure(webView)
             windows = [webView]
             observeActiveWindow()
         }
+        installScript(in: webView)
         mailProvider = provider
         mailAddressHint = address.trimmingCharacters(in: .whitespacesAndNewlines)
         mailChoosingProvider = false
@@ -342,6 +553,30 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         }
         if compose && provider.id == "naver" {
             navigate("https://mail.naver.com/v2/new")
+        } else if let target, let warm {
+            pendingMailURL = target
+            let script = """
+                if (location.href !== folderURL) return false;
+                const link = Array.from(document.querySelectorAll('.mail_list .mail_item .mail_title_link[href]'))
+                    .find(a => a.origin === location.origin && a.href === target);
+                if (!link) return false;
+                link.click(); return true;
+                """
+            let finish: @MainActor @Sendable () -> Void = { [weak self] in
+                guard let self, self.mailRouteGeneration == generation, self.pendingMailURL == target else { return }
+                self.pendingMailURL = nil
+                if Self.matchesNaverMessage(target, self.webView.url) {
+                    self.updatePage(in: self.webView)
+                } else {
+                    self.discardMailFolder()
+                    self.navigate(target)
+                }
+            }
+            warm.page.callAsyncJavaScript(script, arguments: ["folderURL": warm.url.absoluteString, "target": target],
+                                          in: nil, in: .page) { result in
+                if (try? result.get()) as? Bool != true || Self.matchesNaverMessage(target, warm.page.url) { finish() }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: finish)
         } else if let target {
             navigate(target)
         } else if provider.id == "gmail", !address.isEmpty {
@@ -364,8 +599,15 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         mailInboxResults = mailInboxResults.filter { accountIDs.contains($0.key.accountID) }
     }
 
+    private var currentMailIsNaverMessage: Bool {
+        guard let url = webView.url else { return false }
+        return Self.matchesNaverMessage(url.absoluteString, url)
+    }
+
     func showMailInbox() {
-        showMailStart()
+        let warm = preparedMailFolder
+        let restore = warm?.page === webView && !hasPopup && currentMailIsNaverMessage
+        resetMailStart(restoreFolder: restore)
         restoreMail()
         mailInbox = !mailAccounts.isEmpty
     }
@@ -380,7 +622,12 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         return configuration
     }
 
-    func showMailStart() {
+    func showMailStart() { resetMailStart(restoreFolder: false) }
+
+    private func resetMailStart(restoreFolder: Bool) {
+        mailRouteGeneration += 1
+        pendingMailURL = nil
+        if !restoreFolder { discardMailFolder() }
         resetMailReaderActions()
         mailInbox = false
         mailLogin.cancel()
@@ -392,13 +639,35 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         mailDirectConnection = false
         mailStart = true; mailChoosingProvider = false; mailAddressHint = ""; errorMessage = nil
         while hasPopup { closePopup() }
-        webView.stopLoading(); webView.load(URLRequest(url: URL(string: "about:blank")!))
+        if restoreFolder, let folder = preparedMailFolder {
+            let generation = mailRouteGeneration
+            folder.page.callAsyncJavaScript("""
+                if (location.href !== expected) return;
+                const back = document.querySelector('.wrap.sub_page > header .sub_header .button_back');
+                if (back) back.click(); else history.back();
+                """, arguments: ["expected": folder.page.url?.absoluteString ?? ""], in: nil, in: .page, completionHandler: nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                guard let self, self.mailRouteGeneration == generation, self.mailInbox,
+                      self.preparedMailFolder?.page === folder.page, folder.page.url != folder.url else { return }
+                folder.page.load(URLRequest(url: folder.url))
+            }
+        } else {
+            webView.stopLoading()
+            webView.load(URLRequest(url: URL(string: "about:blank")!))
+        }
     }
     let newsArticle: Bool
     @Published private(set) var aiPlatform: EasyAIPlatform?
     @Published private(set) var showsAIHome = false
 
-    private func showAIHome() { showsAIHome = true }
+    var showsAIPlatformSwitch: Bool {
+        if aiPlatform == .gemini { return true }
+        guard aiPlatform == .claude, let url = URL(string: currentAddress), url.host == "claude.ai" else { return false }
+        let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return !path.isEmpty && path != "login"
+    }
+
+    func showAIHome() { showsAIHome = true }
 
     func openAIPlatform(_ platform: EasyAIPlatform) {
         UserDefaults.standard.set(platform.rawValue, forKey: "ai.lastPlatform")
@@ -432,8 +701,8 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         self.easyMail = easyMail
         self.embedded = embedded
         let preferredScale = UIFontMetrics(forTextStyle: .body).scaledValue(for: 17) / 17
-        let preferredPercent = min(300, max(75, Int((preferredScale * 100).rounded())))
-        defaultZoomPercent = preferredPercent
+        let preferredPercent = aiWeb ? 100 : min(300, max(75, Int((preferredScale * 100).rounded())))
+        deviceZoomPercent = preferredPercent
         zoomPercent = preferredPercent
         let configuration = easyMail ? Self.mailConfiguration(EasyMailPage.storeIdentifier) : WKWebViewConfiguration()
         // Widgets and standalone screens share login; document viewers retain their own stores.
@@ -449,7 +718,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
         self.newsAwaitingDocument = newsArticle
-        configure(webView)
+        configure(webView, installPageScripts: !easyMail && !aiWeb)
         windows = [webView]
         observeActiveWindow()
         if easyMail {
@@ -473,7 +742,13 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         }
     }
 
-    private func configure(_ view: WKWebView) {
+    private func configure(_ view: WKWebView, installPageScripts: Bool = true) {
+        if easyYouTube && view !== feedPlayer && view === webView {
+            feedPlaybackHandler.browser = self
+            let controller = view.configuration.userContentController
+            controller.addScriptMessageHandler(feedPlaybackHandler, contentWorld: .page, name: "rivoYouTubePlayHome")
+            controller.addScriptMessageHandler(feedPlaybackHandler, contentWorld: .page, name: "rivoHomeFeed")
+        }
         view.navigationDelegate = self
         view.uiDelegate = self
         view.allowsBackForwardNavigationGestures = !embedded
@@ -485,6 +760,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         }
         if embedded {
             launcherSwipes[ObjectIdentifier(view)] = LauncherWebPageSwipe(webView: view,
+                canStart: { [weak view, easyYouTube] in !easyYouTube || !Self.isYouTubeShorts(view?.url) },
                 drag: { [weak self, weak view] distance in
                     guard let self, view === self.webView else { return }
                     self.onLauncherPageDrag?(distance)
@@ -500,19 +776,32 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
             view.scrollView.backgroundColor = .clear
         }
         if aiWeb {
+            view.scrollView.pinchGestureRecognizer?.isEnabled = false
             view.isOpaque = false
             view.backgroundColor = .clear
             view.scrollView.backgroundColor = .clear
         }
-        installScript(in: view)
+        if installPageScripts { installScript(in: view) }
         applyZoom(to: view)
     }
 
-    private func installScript(in view: WKWebView) {
+    private let pageScriptKeys = NSMapTable<WKUserContentController, NSString>.weakToStrongObjects()
+    private let shortsScriptControllers = NSHashTable<WKUserContentController>.weakObjects()
+
+    private func installScript(in view: WKWebView, shortsOnly: Bool = false) {
         let controller = view.configuration.userContentController
+        if !easyYouTube {
+            let settings = easyMail ? mailSettings : pageSettings(favorites: "[]", url: view.url)
+            let key = "\(AccessibleWebTheme.script)|\(adBlockEnabled)|\(embedded ? zoomPercent : 100)|\(settings)"
+            if pageScriptKeys.object(forKey: controller) as String? == key { return }
+            pageScriptKeys.setObject(key as NSString, forKey: controller)
+        }
         controller.removeAllUserScripts()
+        if shortsOnly { shortsScriptControllers.add(controller) }
+        else { shortsScriptControllers.remove(controller) }
         if embedded {
-            controller.addUserScript(WKUserScript(source: AccessibleWebTheme.script + "window.__rivoLauncherBrowser = \(!easyYouTube && !easyMail);window.__rivoLauncherNativeSwipe = true;window.__rivoLauncherMail = \(easyMail);\n" + LauncherWebAppearance.source + "\nwindow.__rivoLauncherReflow?.setZoom?.(\(Double(zoomPercent)/100));", injectionTime: .atDocumentStart,
+            let initialScale = usesBrowserPreparation ? 1 : Double(zoomPercent) / 100
+            controller.addUserScript(WKUserScript(source: AccessibleWebTheme.script + "window.__rivoLauncherBrowser = \(!easyYouTube && !easyMail);window.__rivoLauncherNativeSwipe = true;window.__rivoLauncherMail = \(easyMail);\n" + LauncherWebAppearance.source + "\nwindow.__rivoLauncherReflow?.setZoom?.(\(initialScale));", injectionTime: .atDocumentStart,
                                                  forMainFrameOnly: false, in: .page))
         }
         if easyMail {
@@ -521,7 +810,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
             return
         }
         if easyYouTube {
-            controller.addUserScript(WKUserScript(source: youTubeBootstrap, injectionTime: .atDocumentStart,
+            controller.addUserScript(WKUserScript(source: youTubeBootstrap(in: view, shortsOnly: shortsOnly), injectionTime: .atDocumentStart,
                                                  forMainFrameOnly: true, in: .page))
             return
         }
@@ -529,10 +818,10 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
                                              forMainFrameOnly: false, in: .page))
         applyAdBlockRules(to: view)
         controller.addUserScript(WKUserScript(
-            source: AccessibleWebAppearance.bootstrap(enabled: appearanceEnabled, palette: palette, aiWeb: aiWeb) + "\n" + (newsArticle ? NewsArticlePage.source + "\nwindow.__rivoNewsArticle?.set(\(appearanceEnabled));\n" : "") + AccessibleGooglePage.bootstrap(enabled: simpleGoogleEnabled, appearanceEnabled: appearanceEnabled, palette: palette) + (aiWeb ? "\n" + GoogleSignInPage.source + "\n" + EasyAIPage.bootstrap(enabled: appearanceEnabled, palette: palette) : ""),
-            injectionTime: .atDocumentStart,
-            forMainFrameOnly: false,
-            in: Self.world
+            source: appearanceBootstrap, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: Self.world
+        ))
+        controller.addUserScript(WKUserScript(
+            source: serviceBootstrap, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.world
         ))
         if usesBrowserPreparation {
             controller.addUserScript(WKUserScript(
@@ -543,22 +832,59 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         }
     }
 
-    private var youTubeBootstrap: String {
+    private var appearanceBootstrap: String {
+        "window.__rivoSearchBrowser=\(usesBrowserPreparation);\n" + AccessibleWebAppearance.bootstrap(enabled: appearanceEnabled, palette: palette, aiWeb: aiWeb)
+    }
+
+    private var serviceBootstrap: String {
+        let news = newsArticle ? NewsArticlePage.source + "\nwindow.__rivoNewsArticle?.set(\(appearanceEnabled));\n" : ""
+        let google = AccessibleGooglePage.bootstrap(enabled: simpleGoogleEnabled, appearanceEnabled: appearanceEnabled, palette: palette)
+        let ai = aiWeb ? "\n" + GoogleSignInPage.source + "\n" + EasyAIPage.bootstrap(enabled: appearanceEnabled, palette: palette) : ""
+        return news + google + ai + "\nwindow.__rivoMediaInstalled=true;"
+    }
+
+    private func youTubeBootstrap(in view: WKWebView, shortsOnly: Bool) -> String {
+        if shortsOnly {
+            let active = youtubeContentActive && view === webView
+            return "window.__rivoYouTubeContentActive=\(active);\n" + EasyYouTubePage.shortsSource
+        }
         let preparing = embedded && !youtubeReady && !youtubePlaybackLoading
-        return "window.__rivoYouTubeUIScale=\(Double(zoomPercent) / 100);window.__rivoYouTubeNativePreparing=\(preparing);\n"
+        let playback = view === feedPlayer ? feedPlayerID ?? "" : ""
+        let title = (try? JSONEncoder().encode(feedPlayerTitle)).flatMap { String(data: $0, encoding: .utf8) } ?? "null"
+        let playerInfo = playback.isEmpty ? "" : "if(location.origin==='https://m.youtube.com' && location.pathname==='/watch'){window.__rivoFeedPlaybackTitle=\(title);}"
+        return "\(playerInfo)window.__rivoFeedPlaybackID='\(playback)';window.__rivoYouTubeUIScale=\(Double(zoomPercent) / 100);window.__rivoYouTubeNativePreparing=\(preparing);\n"
             + AccessibleWebTheme.script + GoogleSignInPage.source + EasyYouTubePage.source
             + "\nwindow.__rivoYouTubePrototype?.setNativePreparing?.(\(preparing));"
+    }
+
+    private func pageSettings(favorites: String, url: URL?) -> String {
+        "window.__rivoAccessibleWeb?.set(\(AccessibleWebAppearance.configuration(enabled: appearanceEnabled && !usesSiteView(url), palette: palette)));window.__rivoNewsArticle?.set(\(appearanceEnabled));"
+            + AccessibleGooglePage.settings(enabled: simpleGoogleEnabled, appearanceEnabled: appearanceEnabled, palette: palette, favorites: favorites)
+            + (aiWeb ? EasyAIPage.settings(enabled: appearanceEnabled, palette: palette) : "")
+    }
+
+    private func updatePage(in view: WKWebView) {
+        let address = view.url
+        let favorites = !easyMail && AccessibleWebAddress.isGoogleHome(address?.absoluteString ?? "") ? BrowserFavorites.json : "[]"
+        let settings = easyMail ? mailSettings : pageSettings(favorites: favorites, url: address)
+        let world: WKContentWorld = easyMail ? .page : Self.world
+        let missing = easyMail || usesSiteView(address) ? "false" : "!window.__rivoAccessibleWeb"
+        let script = "if(window.__rivoMediaInstalled!==true || \(missing))return false;\(settings)return true;"
+        view.callAsyncJavaScript(script, arguments: [:], in: nil, in: world) { [weak self, weak view] result in
+            guard let self, let view, view.url == address, self.windows.contains(view),
+                  (try? result.get()) as? Bool != true else { return }
+            view.evaluateJavaScript(self.easyMail ? self.mailBootstrap : self.appearanceBootstrap + "\n" + self.serviceBootstrap, in: nil, in: world) { _ in }
+        }
     }
 
     func applyAppearance() {
         guard !easyYouTube && !easyMail else { return }
         for window in windows {
-            window.overrideUserInterfaceStyle = palette == .dark ? .dark : .light
+            if usesBrowserPreparation { applyZoom(to: window) }
+            else { window.overrideUserInterfaceStyle = palette == .dark ? .dark : .light }
+            if aiWeb && showsAIHome && window.url == nil { continue }
             installScript(in: window)
-            window.evaluateJavaScript(
-                "window.__rivoAccessibleWeb?.set(\(AccessibleWebAppearance.configuration(enabled: appearanceEnabled, palette: palette)));window.__rivoNewsArticle?.set(\(appearanceEnabled));" + AccessibleGooglePage.bootstrap(enabled: simpleGoogleEnabled, appearanceEnabled: appearanceEnabled, palette: palette) + (aiWeb ? "\n" + EasyAIPage.bootstrap(enabled: appearanceEnabled, palette: palette) : ""),
-                in: nil, in: Self.world
-            ) { _ in }
+            updatePage(in: window)
         }
     }
 
@@ -568,18 +894,35 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     }
 
     private func applyZoom(to view: WKWebView) {
-        let percent = host(view.url).flatMap { siteZoom[$0] } ?? defaultZoomPercent
+        let percent = host(view.url).flatMap { siteZoom[$0] } ?? (usesSiteView(view.url) ? 100 : deviceZoomPercent)
         let scale = CGFloat(percent) / 100
+        if usesBrowserPreparation {
+            let original = usesSiteView(view.url)
+            view.overrideUserInterfaceStyle = original ? .unspecified : (palette == .dark ? .dark : .light)
+            view.isOpaque = original || !embedded
+            let canvas: UIColor = original ? .systemBackground : (embedded ? .clear : UIColor(AccessibleWebTheme.colors.background))
+            view.backgroundColor = canvas
+            view.scrollView.backgroundColor = canvas
+        }
         if embedded && !easyYouTube {
             // Keep proportional CSS zoom without rewriting the authored layout.
             // WK pageZoom retains a wider minimum layout canvas on some sites.
             if abs(view.pageZoom - 1) > 0.001 { view.pageZoom = 1 }
             view.evaluateJavaScript("window.__rivoLauncherReflow?.setZoom?.(\(scale))", completionHandler: nil)
-        } else if abs(view.pageZoom - scale) > 0.001 { view.pageZoom = scale }
+        } else {
+            let pageScale = easyYouTube && Self.isYouTubeShorts(view.url) ? 1 : scale
+            if abs(view.pageZoom - pageScale) > 0.001 { view.pageZoom = pageScale }
+        }
         if easyYouTube {
             view.evaluateJavaScript("window.__rivoYouTubeUIScale=\(scale);window.__rivoYouTubePrototype?.setUIScale?.(\(scale));", completionHandler: nil)
         }
-        if view === webView && zoomPercent != percent { zoomPercent = percent }
+        if view === webView && zoomPercent != percent {
+            zoomPercent = percent
+            if let localHomeView {
+                localHomeView.pageZoom = scale
+                localHomeView.evaluateJavaScript("window.__rivoYouTubePrototype?.setUIScale(\(scale))", completionHandler: nil)
+            }
+        }
     }
 
     func changeZoom(increase: Bool) {
@@ -588,7 +931,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     }
 
     func setZoom(_ percent: Int) {
-        guard let key = host(webView.url) else { return }
+        guard !aiWeb, let key = host(webView.url) else { return }
         if siteZoom.count >= 256, siteZoom[key] == nil { siteZoom.removeValue(forKey: siteZoom.keys.sorted()[0]) }
         siteZoom[key] = min(300, max(75, percent))
         windows.forEach { applyZoom(to: $0) }
@@ -605,25 +948,38 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
             return
         }
         errorMessage = nil
+        if aiWeb || easyMail { installScript(in: webView) }
         if newsArticle { newsAwaitingDocument = true }
+        if easyYouTube {
+            localHomeVisible = false
+            if Self.isYouTubeFeedURL(url) { prepareHomeSurface() }
+        }
         webView.load(URLRequest(url: url))
     }
 
     @discardableResult func goBack() -> Bool {
         if (easyMail || aiWeb) && webView.backForwardList.backItem?.url.absoluteString == "about:blank" { return false }
         if webView.canGoBack { webView.goBack(); return true }
-        if hasPopup { closePopup(); return true }
+        if hasPopup || webView === feedPlayer { closePopup(); return true }
         return false
     }
 
     func aiInitialPageReady(in view: WKWebView) async -> Bool {
         let script = """
         document.readyState !== 'loading' && location.href !== 'about:blank' &&
-        (location.hostname !== 'chatgpt.com' || /^\\/(auth|api|backend-api)(\\/|$)/.test(location.pathname) ||
+        ((location.hostname !== 'chatgpt.com' || /^\\/(auth|api|backend-api)(\\/|$)/.test(location.pathname)) &&
+         (location.hostname !== 'gemini.google.com' || !/^\\/(?:app(?:\\/|$)|$)/.test(location.pathname)) ||
         window.__rivoEasyAI?.ready?.() === true)
         """
         let result = try? await view.evaluateJavaScript(script, in: nil, contentWorld: Self.world)
         return view === webView && (result as? Bool == true)
+    }
+
+    func aiSharedChatReady(in view: WKWebView) async -> Bool {
+        let result = try? await view.evaluateJavaScript(
+            "document.documentElement.hasAttribute('data-rivo-provider-chat')", in: nil, contentWorld: Self.world
+        )
+        return view === webView && result as? Bool == true
     }
 
     func handleBack(onExhausted: @escaping () -> Void) {
@@ -633,7 +989,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
                 return
             }
             let view = webView
-            view.evaluateJavaScript("window.__rivoEasyAI?.back?.() === true", in: nil, in: Self.world) { [weak self] result in
+            view.evaluateJavaScript("window.__rivoChatView?.ready() ? window.__rivoChatView.back() : window.__rivoEasyAI?.back?.() === true", in: nil, in: Self.world) { [weak self] result in
                 guard let self, self.webView === view else { return }
                 if case .success(let handled) = result, handled as? Bool == true { return }
                 if !self.goBack() { self.showAIHome() }
@@ -651,7 +1007,8 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         }
         guard easyYouTube else { if !goBack() { onExhausted() }; return }
         let view = webView
-        view.evaluateJavaScript("window.__rivoYouTubePrototype?.back?.() === true") { [weak self] result, _ in
+        let visible = localHomeVisible ? (localHomeView ?? view) : view
+        visible.evaluateJavaScript("window.__rivoYouTubePrototype?.back?.() === true") { [weak self] result, _ in
             guard let self, self.webView === view else { return }
             guard result as? Bool != true else { return }
             let url = view.url
@@ -684,6 +1041,19 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         closed.navigationDelegate = nil
         closed.uiDelegate = nil
         webView = windows.last!
+        if closed === feedPlayer {
+            closed.pauseAllMediaPlayback(completionHandler: nil)
+            feedPlayer = nil
+            feedPlayerID = nil
+            feedPlayerTitle = ""
+            if parkedFeedValid && focusReturningVideo { displayHome() }
+            if !parkedFeedValid { clearHomeSurface() }
+            let action = parkedFeedValid
+                ? "window.__rivoYouTubePrototype?.resumeHomeFeed(\(youtubeContentActive))"
+                : "window.__rivoYouTubePrototype ? window.__rivoYouTubePrototype.invalidateHomeFeed() : location.reload()"
+            webView.evaluateJavaScript(action, completionHandler: nil)
+            parkedFeedValid = false
+        }
         youtubePlaybackLoading = false
         observeActiveWindow()
         errorMessage = nil
@@ -701,6 +1071,11 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         let version = MailWebLogout.shared.version(EasyYouTubePage.storeIdentifier)
         guard easyYouTube, version != googleLogoutVersion else { return false }
         googleLogoutVersion = version
+        clearHomeSurface()
+        parkedFeedValid = false
+        feedPlayerID = nil
+        feedPlayerTitle = ""
+        feedPlayer = nil
         googleStatusRequest += 1
         for view in windows {
             view.stopLoading()
@@ -745,6 +1120,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
                   MailWebLogout.shared.storeInProgress != EasyYouTubePage.storeIdentifier,
                   logoutVersion == MailWebLogout.shared.version(EasyYouTubePage.storeIdentifier) else { return }
             let value: Bool? = (result as? String) == "in" ? true : (result as? String) == "out" ? false : nil
+            if value == false && self.easyYouTube { self.clearHomeSurface(); self.parkedFeedValid = false }
             if let value { GoogleWebSession.shared.update(youtube: self.easyYouTube, value: value) }
             if reconnect, self.easyYouTube, value == false, GoogleWebSession.shared.gmailSignedIn == true,
                ["m.youtube.com", "www.youtube.com", "youtube.com"].contains(host), ["", "/"].contains(url.path) {
@@ -760,7 +1136,10 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
 
     func setContentActive(_ active: Bool) {
         let resuming = active && !youtubeContentActive
-        if easyMail && !active { resetMailReaderActions() }
+        if easyMail && !active {
+            resetMailReaderActions()
+            if mailInbox { selectMailFolder(nil) }
+        }
         if !active && mailAuthenticating && !mailRestoring {
             if mailProvider?.id == "naver" && !naverMailBlocksInput {
                 mailLogin.cancel()
@@ -772,7 +1151,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         youtubeContentActive = active
         if active, reloadYouTubeAfterLogout() { return }
         refreshGoogleLoginStatus(reconnect: resuming)
-        if active && !easyYouTube { applyAppearance() }
+        if resuming && !easyYouTube { applyAppearance() }
         if easyYouTube { webView.evaluateJavaScript("window.__rivoYouTubeContentActive=\(active);window.__rivoYouTubePrototype?.setActive?.(\(active));", completionHandler: nil) }
     }
     func pauseMedia() {
@@ -781,6 +1160,9 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     }
 
     func shutdown() {
+        clearHomeSurface()
+        mailRouteGeneration += 1
+        preparedMailFolder = nil
         googleSessionClosed = true
         googleStatusRequest += 1
         youtubeNavigation += 1
@@ -817,13 +1199,21 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     }
 
     private func syncState() {
+        if localHomeVisible && (webView !== windows.first || !Self.isYouTubeFeedURL(webView.url, matching: homePayloadPath)) { localHomeVisible = false }
         let address = webView.url?.absoluteString ?? (usesBrowserPreparation && windows.count == 1
             ? currentAddress : easyYouTube ? EasyYouTubePage.home : "https://www.google.com")
-        if currentAddress != address { currentAddress = address }
+        if let pendingMailURL, Self.matchesNaverMessage(pendingMailURL, webView.url) {
+            self.pendingMailURL = nil
+            updatePage(in: webView)
+        }
+        if currentAddress != address {
+            currentAddress = address
+            if usesBrowserPreparation { applyZoom(to: webView); updatePage(in: webView) }
+        }
         if let dialog = mailReaderActions, dialog.address != webView.url { resetMailReaderActions() }
-        let popup = windows.count > 1
+        let popup = windows.count > (feedPlayer == nil ? 1 : 2)
         if hasPopup != popup { hasPopup = popup }
-        let canNavigateBack = webView.canGoBack || popup
+        let canNavigateBack = webView.canGoBack || popup || webView === feedPlayer
         if canGoBack != canNavigateBack { canGoBack = canNavigateBack }
         if canGoForward != webView.canGoForward { canGoForward = webView.canGoForward }
         if isLoading != webView.isLoading { isLoading = webView.isLoading }
@@ -833,6 +1223,23 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
+        if url.absoluteString == "rivo-easy-youtube://return-feed" {
+            decisionHandler(.cancel)
+            if webView === feedPlayer, webView === self.webView, navigationAction.sourceFrame.isMainFrame,
+               isYouTubePlaybackURL(webView.url) { if webView.canGoBack { webView.goBack() } else { closePopup() } }
+            return
+        }
+        if url.absoluteString == "rivo-browser://ai-home" {
+            decisionHandler(.cancel)
+            let source = navigationAction.sourceFrame
+            if let platform = aiPlatform, webView === self.webView, source.isMainFrame,
+               navigationAction.targetFrame?.isMainFrame == true,
+               source.request.url?.scheme == "https",
+               source.request.url?.host == URL(string: platform.address)?.host {
+                showAIHome()
+            }
+            return
+        }
         if url.absoluteString == "rivo-browser://mail-actions" {
             decisionHandler(.cancel)
             if navigationAction.sourceFrame.isMainFrame, navigationAction.targetFrame?.isMainFrame == true {
@@ -867,8 +1274,12 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         let localChildFrame = navigationAction.targetFrame?.isMainFrame == false &&
             (["data", "blob"].contains(url.scheme ?? "") || url.absoluteString == "about:srcdoc")
         if AccessibleWebAddress.isWebURL(url) || url.absoluteString == "about:blank" || localChildFrame {
-            if easyYouTube && webView === self.webView && navigationAction.targetFrame?.isMainFrame == true {
-                youtubePlaybackLoading = isYouTubePlaybackURL(url)
+            if easyYouTube && navigationAction.targetFrame?.isMainFrame == true {
+                let shorts = Self.isYouTubeShorts(url)
+                if shorts != shortsScriptControllers.contains(webView.configuration.userContentController) {
+                    installScript(in: webView, shortsOnly: shorts)
+                }
+                if webView === self.webView { youtubePlaybackLoading = isYouTubePlaybackURL(url) }
             }
             decisionHandler(.allow)
         } else {
@@ -892,6 +1303,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         if easyYouTube && webView === self.webView {
+            localHomeVisible = false
             youtubeNavigation += 1
         }
         if easyMail && webView === self.webView { resetMailReaderActions() }
@@ -902,20 +1314,21 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if easyYouTube && webView.url?.host == "accounts.google.com" { clearHomeSurface(); parkedFeedValid = false }
         if easyYouTube && webView === self.webView { youtubePlaybackLoading = isYouTubePlaybackURL(webView.url) }
         if newsArticle && webView === self.webView { newsAwaitingDocument = false }
         applyZoom(to: webView)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if !easyYouTube && (!easyMail || !mailStart) { updatePage(in: webView) }
         if easyMail && !mailStart {
-            webView.evaluateJavaScript(mailBootstrap, completionHandler: nil)
             if !mailAuthenticating, let script = mailProvider?.hintScript(address: mailAddressHint, url: webView.url), !script.isEmpty {
                 webView.evaluateJavaScript(script, completionHandler: nil)
             }
         }
         if easyYouTube {
-            let script = youTubeBootstrap
+            let script = youTubeBootstrap(in: webView, shortsOnly: Self.isYouTubeShorts(webView.url))
             if (embedded && !youtubeReady) || youtubePlaybackLoading, webView === self.webView,
                let url = webView.url, AccessibleWebAddress.isWebURL(url) {
                 let navigation = youtubeNavigation
@@ -973,9 +1386,17 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         }
     }
 
+    static func isYouTubeShorts(_ url: URL?) -> Bool {
+        guard let url, url.scheme == "https",
+              ["m.youtube.com", "www.youtube.com", "youtube.com"].contains(url.host ?? "") else { return false }
+        return url.path == "/shorts" || url.path.hasPrefix("/shorts/")
+    }
+
+    var showingShorts: Bool { easyYouTube && Self.isYouTubeShorts(URL(string: currentAddress)) }
+
     private func isYouTubePlaybackURL(_ url: URL?) -> Bool {
         guard let url else { return false }
-        return url.scheme == "https" && ["m.youtube.com", "www.youtube.com", "youtube.com"].contains(url.host ?? "") && url.path == "/watch"
+        return url.scheme == "https" && ["m.youtube.com", "www.youtube.com", "youtube.com"].contains(url.host ?? "") && url.path == "/watch" && url.fragment != "rivo-original"
     }
 
     private func isWaitingForYouTubePlayback(in view: WKWebView, url: URL, navigation: Int) -> Bool {
@@ -1004,6 +1425,8 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if webView === windows.first { clearHomeSurface() }
+        if feedPlayer != nil && webView === windows.first { parkedFeedValid = false }
         if webView === self.webView { youtubePlaybackLoading = false }
         if webView === self.webView && mailAuthenticating { mailLogin.fail(); return }
         if webView === self.webView { errorMessage = "웹페이지 실행이 중단되었습니다. 새로고침해 주세요." }
@@ -1089,5 +1512,24 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         activeDialog?.dismiss(animated: false)
         activeDialog = nil
         cancel?()
+    }
+}
+
+@MainActor
+private final class YouTubeFeedPlaybackHandler: NSObject, WKScriptMessageHandlerWithReply {
+    weak var browser: AccessibleWebBrowserModel?
+
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage) async -> (Any?, String?) {
+        guard let browser, let view = message.webView, message.frameInfo.isMainFrame,
+              message.frameInfo.securityOrigin.protocol == "https",
+              message.frameInfo.securityOrigin.host == view.url?.host else { return (false, nil) }
+        if message.name == "rivoHomeFeed", let payload = message.body as? String {
+            return (browser.receiveHome(payload, from: view), nil)
+        }
+        guard let video = message.body as? [String: String], let id = video["id"], let title = video["title"] else {
+            return (false, nil)
+        }
+        return (browser.playHomeVideo(id, title: title, in: view), nil)
     }
 }

@@ -127,10 +127,18 @@ enum NewsArticlePage {
     if(document.body.querySelectorAll('*').length>40000){window.__rivoNewsArticleStatus="oversize";reveal();return;}
     let result, explicit, minLength=300;
     try{
-      const copy=document.cloneNode(true);
       explicit=document.querySelector('[itemprop="articleBody"],#articleBody,#articleBodyContents,#article-view-content-div,#newsct_article,#dic_area,#pnlContent');
       if(!explicit&&/(^|\.)tvchosun\.com$/.test(location.hostname))explicit=document.querySelector('article .contents > .text-box')||document.querySelector('article');
-      if(explicit&&visible(explicit)&&explicit.textContent.trim().length>=20){copy.body.replaceChildren(explicit.cloneNode(true));minLength=/(^|\.)tvchosun\.com$/.test(location.hostname)?20:120;}
+      const useArticle = explicit && visible(explicit) && explicit.textContent.trim().length >= 20;
+      const copy = document.cloneNode(!useArticle);
+      if (useArticle) {
+        // Readability uses the original metadata and base URL, but only needs this article's subtree.
+        if (document.doctype) copy.appendChild(document.doctype.cloneNode());
+        const root = copy.appendChild(document.documentElement.cloneNode(false));
+        if (document.head) root.appendChild(document.head.cloneNode(true));
+        root.appendChild(document.body.cloneNode(false)).appendChild(explicit.cloneNode(true));
+        minLength = /(^|\.)tvchosun\.com$/.test(location.hostname) ? 20 : 120;
+      }
       copy.querySelectorAll('script,style,noscript,button,input,select,textarea,.vjs-control-bar,.vjs-modal-dialog,nav,aside,[role="navigation"],[class*="related"],[class*="recommend"],.con_area_ad1,.FloatB_NSS,iframe[src*="ads.mtgroup.kr"],iframe[src*="ad.reople.co.kr"],iframe[src*="authanalysis.com"]').forEach(e=>e.remove());
       for(const h of copy.querySelectorAll('h2,h3,h4')){
         if(/^(이시간.*뉴스|관련.*기사|추천.*기사|많이.*뉴스|인기.*뉴스)$/.test(h.textContent.replace(/\s/g,''))){const block=h.closest('div,section,aside');if(block&&block.textContent.length<2000)block.remove();}

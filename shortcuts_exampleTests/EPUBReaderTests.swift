@@ -1015,6 +1015,11 @@ final class EPUBReaderTests: XCTestCase {
             for: "OEBPS/audio/chapter2.mp3"
         )
 
+        let displayedArchive = try EPUBArchive(data: Data(contentsOf: bookURL))
+        let borrowed = EPUBMediaOverlayResourceStore(bookURL: bookURL, temporaryDirectory: testDirectory)
+        try FileManager.default.removeItem(at: bookURL)
+        let extracted = try await borrowed.audioURL(for: "OEBPS/audio/chapter2.mp3", openedArchive: displayedArchive)
+        XCTAssertEqual(try Data(contentsOf: firstURL), try Data(contentsOf: extracted))
         XCTAssertEqual(firstURL, secondURL)
         XCTAssertEqual(
             try Data(contentsOf: firstURL),
@@ -1128,6 +1133,30 @@ final class EPUBReaderTests: XCTestCase {
             try Data(contentsOf: importedURL),
             expected
         )
+        let reopened = EPUBLibraryStore(booksDirectory: booksDirectory)
+        let entries = try await reopened.books()
+        let cached = try XCTUnwrap(entries.first?.summary)
+        let parsed = try ReaderBookSummary.load(from: importedURL)
+        XCTAssertEqual(cached.title, parsed.title)
+        XCTAssertEqual(cached.assetCount, parsed.assetCount)
+        XCTAssertEqual(cached.readingOrderCount, parsed.readingOrderCount)
+
+        let metadataURL = importedURL.deletingLastPathComponent()
+            .appendingPathComponent(".rivo-library-book.json")
+        var metadata = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: metadataURL)) as? [String: Any])
+        metadata.removeValue(forKey: "summary")
+        try JSONSerialization.data(withJSONObject: metadata).write(to: metadataURL)
+        let oldEntries = try await reopened.books()
+        let old = try XCTUnwrap(oldEntries.first)
+        XCTAssertNil(old.summary)
+        _ = try await reopened.markOpened(bookURL: importedURL)
+        try await reopened.rememberSummary(cached, for: old)
+        let backfilled = try await reopened.books()
+        XCTAssertEqual(backfilled.first?.summary, cached)
+
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(120)], ofItemAtPath: importedURL.path)
+        let changed = try await reopened.books()
+        XCTAssertNil(changed.first?.summary)
     }
 
     func testLibraryDeduplicatesPersistsAndDeletesBooks()

@@ -20,6 +20,7 @@ struct EasyMailBrowserView: View {
     @State private var inboxSearchOpen = false
     @State private var inboxSearch = ""
     @State private var inboxScrollID: String?
+    @State private var lastMessageID: String?
     @FocusState private var editing: Bool
     private var theme: RatioExperience { AccessibleWebTheme.colors }
 
@@ -28,7 +29,8 @@ struct EasyMailBrowserView: View {
             if browser.mailInbox {
                 UnifiedMailInbox(browser: browser, embedded: embedded, onClose: onClose, dialogColorScheme: dialogColorScheme,
                                  contentActive: contentActive, accountID: $inboxAccountID, folder: $inboxFolder,
-                                 scrollID: $inboxScrollID, searchOpen: $inboxSearchOpen, search: $inboxSearch)
+                                 scrollID: $inboxScrollID, lastMessageID: $lastMessageID,
+                                 searchOpen: $inboxSearchOpen, search: $inboxSearch)
             } else if browser.mailStart {
                 if browser.mailDirectConnection { NaverConnectedMailView(browser: browser, onBack: back) }
                 else if browser.mailPasswordRequired {
@@ -49,13 +51,14 @@ struct EasyMailBrowserView: View {
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16)
                 }
                 ZStack {
-                    let webAvailable = contentActive && !browser.mailLoginHidesWeb && !browser.naverMailBlocksInput && browser.mailReaderActions == nil
+                    let openingMail = browser.pendingMailURL != nil
+                    let webAvailable = contentActive && !openingMail && !browser.mailLoginHidesWeb && !browser.naverMailBlocksInput && browser.mailReaderActions == nil
                     AccessibleWebSurface(webView: browser.webView, interactionAvailable: webAvailable)
-                        .opacity(browser.mailLoginHidesWeb ? 0 : 1)
+                        .opacity(browser.mailLoginHidesWeb || openingMail ? 0 : 1)
                         .allowsHitTesting(webAvailable)
                         .accessibilityHidden(!webAvailable)
                         .overlay(alignment: .top) {
-                            if browser.isLoading && !browser.mailLoginHidesWeb {
+                            if (openingMail || browser.isLoading) && !browser.mailLoginHidesWeb {
                                 ProgressView().progressViewStyle(.linear).tint(theme.accent)
                                     .frame(height: 2).accessibilityLabel("불러오는 중")
                             }

@@ -96,6 +96,8 @@ import AVFoundation
 
     private var searchRequest: Task<Void, Never>?
     private var feedRequest: Task<Void, Never>?
+    private var lastFeed: ListeningPodcastPage?
+    private var directFeedTime: ContinuousClock.Instant?
     private var popularCache: (items: [ListeningItem], fetchedAt: Date)?
     private var sleepTask: Task<Void, Never>?
     private var playRequest: Task<Void, Never>?
@@ -165,6 +167,7 @@ import AVFoundation
     func search() {
         closeShow()
         searchRequest?.cancel()
+        directFeedTime = nil
         results = []; searchMessage = ""
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let selectedTab = tab
@@ -179,7 +182,12 @@ import AVFoundation
                 let rows: [ListeningItem]
                 if selectedTab == "radio" { rows = try await Task.detached(priority: .userInitiated) { try RadioStations.search(term) }.value }
                 else if loadPopular { rows = try await ListeningCatalog.popularPodcasts() }
-                else { rows = try await ListeningCatalog.podcasts(term) }
+                else {
+                    let search = try await ListeningCatalog.podcasts(term)
+                    try Task.checkCancellation()
+                    if let feed = search.feed { lastFeed = feed; directFeedTime = .now }
+                    rows = search.items
+                }
                 try Task.checkCancellation()
                 if loadPopular && !rows.isEmpty { popularCache = (rows, Date()) }
                 results = rows; searchBusy = false
@@ -200,11 +208,18 @@ import AVFoundation
             return
         }
         feedRequest?.cancel()
-        show = item; episodes = []; feedBusy = true; feedMessage = ""
+        let cached = lastFeed.flatMap { $0.show.id == item.id && $0.show.url == item.url && $0.show.title == item.title ? $0 : nil }
+        let freshSearch = directFeedTime.map { $0.duration(to: .now) < .seconds(60) } == true && cached?.show == item
+        directFeedTime = nil
+        show = item; episodes = cached?.episodes ?? []; feedBusy = !freshSearch; feedMessage = ""
         feedRequest = Task {
             do {
-                let page = try await ListeningCatalog.episodes(item)
+                let page: ListeningPodcastPage
+                if freshSearch, let cached { page = cached }
+                else { page = try await ListeningCatalog.episodes(item) }
                 try Task.checkCancellation()
+                lastFeed = page
+                directFeedTime = nil
                 let rows = page.episodes
                 show = page.show
                 if let index = saved.firstIndex(where: { $0.id == item.id }), saved[index].artworkURL != page.show.artworkURL {

@@ -14,12 +14,14 @@ enum AccessibleWebAppearance {
     }
 
     static func bootstrap(enabled: Bool, palette: AccessibleWebPalette, aiWeb: Bool = false) -> String {
-        AccessibleWebTheme.script + "window.__rivoAIWeb = \(aiWeb);\n" + source + "\nwindow.__rivoAccessibleWeb.set(\(configuration(enabled: enabled, palette: palette)));"
+        AccessibleWebTheme.script + "window.__rivoAIWeb = \(aiWeb);\n" + source + "\nwindow.__rivoAccessibleWeb?.set(\(configuration(enabled: enabled, palette: palette)));"
     }
 
     static let source = #"""
 (() => {
   if (window.__rivoAccessibleWeb) return;
+  if (window.__rivoSearchBrowser && (window !== window.top || location.protocol !== 'https:' ||
+      !/^(www\.)?google\.(com|co\.kr)$/i.test(location.hostname) || !['/', '/webhp', '/search'].includes(location.pathname))) return;
   const palettes = {
     dark: {bg:'#202124', surface:'#292A2D', text:'#F1F3F4', edge:'#9AA0A6', link:'#F1F3F4', scheme:'dark'},
     light: {bg:'#FFFFFF', surface:'#F0F2F5', text:'#283546', edge:'#536176', link:'#704000', scheme:'light'}
@@ -434,12 +436,18 @@ enum AccessibleWebAppearance {
     // Read authored styles, not our override. Restoring the sheet in the
     // same task avoids a repaint of the original colours between scans.
     withAuthoredPaint(() => {
-      for (const root of pending) if (root.isConnected) scan(root);
+      for (const root of pending) {
+        if (!root.isConnected) continue;
+        // Check at flush time because a framework may reparent nodes in this batch.
+        let parent = root.parentElement;
+        while (parent && !pending.has(parent)) parent = parent.parentElement;
+        if (!parent) scan(root);
+      }
     });
     pending.clear();
   }
   function schedule(root) {
-    if (window.__rivoBrowserPreparation) return;
+    if (!config.enabled || window.__rivoBrowserPreparation || window.__rivoMailView?.ready()) return;
     if (!(root instanceof Element) || root === style || root.matches(skipped)) return;
     if (pending.has(document.documentElement)) return;
     pending.add(root.closest(iconControl) || root);
@@ -585,6 +593,7 @@ enum AccessibleWebAppearance {
       schedule((label || control).parentElement || control);
     }, true);
   }
+  document.addEventListener('rivo-service-original',()=>mount(true));
   document.addEventListener('DOMContentLoaded',()=>mount(true),{once:true});
   window.addEventListener('pageshow',()=>mount());
   window.addEventListener('resize', () => schedule(document.documentElement));

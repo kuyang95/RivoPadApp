@@ -17,6 +17,11 @@ nonisolated struct ListeningItem: Identifiable, Codable, Equatable, Sendable {
     var chaptersURL: String? = nil
 }
 
+nonisolated struct ListeningPodcastPage: Sendable {
+    let show: ListeningItem
+    let episodes: [ListeningItem]
+}
+
 nonisolated enum ListeningCatalog {
     static func webURL(_ value: String) -> URL? {
         guard let url = URL(string: value), url.scheme?.lowercased() == "https",
@@ -36,20 +41,9 @@ nonisolated enum ListeningCatalog {
     @concurrent static func data(_ url: URL, session: URLSession = .shared, allowPrefix: Bool = false) async throws -> Data {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         request.setValue("RivoListening/1.0", forHTTPHeaderField: "User-Agent")
-        let (bytes, response) = try await session.bytes(for: request)
-        defer { if allowPrefix { bytes.task.cancel() } }
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-              let finalURL = response.url, webURL(finalURL.absoluteString) != nil else { throw URLError(.badServerResponse) }
-        var result = Data()
-        for try await byte in bytes {
-            try Task.checkCancellation()
-            if result.count >= 4 * 1024 * 1024 {
-                if allowPrefix { break }
-                throw URLError(.dataLengthExceedsMaximum)
-            }
-            result.append(byte)
+        return try await MediaHTTPBody.read(request, session: session, limit: 4 * 1024 * 1024, allowPrefix: allowPrefix) { response in
+            (200..<300).contains(response.statusCode) && response.url.flatMap { webURL($0.absoluteString) } != nil
         }
-        return result
     }
 
     @concurrent static func popularPodcasts() async throws -> [ListeningItem] {
@@ -73,20 +67,21 @@ nonisolated enum ListeningCatalog {
         return podcastItems(ids.compactMap { id in rows.first { ($0["collectionId"] as? NSNumber)?.stringValue == id } })
     }
 
-    @concurrent static func podcasts(_ query: String) async throws -> [ListeningItem] {
+    @concurrent static func podcasts(_ query: String) async throws -> (items: [ListeningItem], feed: ListeningPodcastPage?) {
         if let url = webURL(query) {
             // A direct RSS feed works without a directory account.
             let parser = ListeningFeedParser()
             let xml = try await data(url, allowPrefix: true)
-            _ = try parser.read(xml)
-            return [ListeningItem(id: url.absoluteString, title: parser.channelTitle.isEmpty ? url.host! : parser.channelTitle,
-                                  subtitle: url.host!, url: url.absoluteString, kind: "podcast", artworkURL: parser.channelArtwork)]
+            let items = try parser.read(xml)
+            let show = ListeningItem(id: url.absoluteString, title: parser.channelTitle.isEmpty ? url.host! : parser.channelTitle,
+                                     subtitle: url.host!, url: url.absoluteString, kind: "podcast", artworkURL: parser.channelArtwork)
+            return ([show], podcastPage(show, artwork: parser.channelArtwork, items: items))
         }
         var parts = URLComponents(string: "https://itunes.apple.com/search")!
         parts.queryItems = [URLQueryItem(name: "term", value: query), URLQueryItem(name: "entity", value: "podcast"),
                             URLQueryItem(name: "country", value: "KR"), URLQueryItem(name: "limit", value: "40")]
         let root = try JSONSerialization.jsonObject(with: await data(parts.url!)) as? [String: Any]
-        return podcastItems(root?["results"] as? [[String: Any]] ?? [])
+        return (podcastItems(root?["results"] as? [[String: Any]] ?? []), nil)
     }
 
     private static func podcastItems(_ rows: [[String: Any]]) -> [ListeningItem] {
@@ -99,17 +94,21 @@ nonisolated enum ListeningCatalog {
         }
     }
 
-    @concurrent static func episodes(_ show: ListeningItem) async throws -> (show: ListeningItem, episodes: [ListeningItem]) {
+    @concurrent static func episodes(_ show: ListeningItem) async throws -> ListeningPodcastPage {
         guard let url = webURL(show.url) else { throw URLError(.badURL) }
         let parser = ListeningFeedParser()
         let items = try parser.read(await data(url, allowPrefix: true))
+        return podcastPage(show, artwork: parser.channelArtwork, items: items)
+    }
+
+    private static func podcastPage(_ show: ListeningItem, artwork: String?, items: [ListeningItem]) -> ListeningPodcastPage {
         var updated = show
-        updated.artworkURL = show.artworkURL ?? parser.channelArtwork
+        updated.artworkURL = show.artworkURL ?? artwork
         let episodes = items.map {
             ListeningItem(id: $0.id, title: $0.title, subtitle: show.title, url: $0.url, kind: "episode",
                           artworkURL: $0.artworkURL ?? show.artworkURL, feedURL: show.url, chapters: $0.chapters, chaptersURL: $0.chaptersURL)
         }
-        return (updated, episodes)
+        return ListeningPodcastPage(show: updated, episodes: episodes)
     }
     @concurrent static func chapters(_ item: ListeningItem) async throws -> [ListeningChapter] {
         guard let value = item.chaptersURL, let url = webURL(value) else { return [] }

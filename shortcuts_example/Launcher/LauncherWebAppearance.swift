@@ -7,6 +7,9 @@ window.__rivoLauncherEmbedded = true;
 (() => {
   const apply = () => {
     if (!document.documentElement) return;
+    if (!window.__rivoLauncherBrowser && !window.__rivoLauncherMail &&
+        ['m.youtube.com','www.youtube.com','youtube.com'].includes(location.hostname) &&
+        (location.pathname==='/shorts'||location.pathname.startsWith('/shorts/'))) return;
     document.documentElement.setAttribute('data-rivo-launcher-widget', '');
     if (document.getElementById('rivo-launcher-canvas')) return;
     const style = document.createElement('style');
@@ -133,13 +136,20 @@ window.__rivoLauncherEmbedded = true;
 (() => {
   if ((!window.__rivoLauncherBrowser && !window.__rivoLauncherMail) || window.__rivoLauncherReflow) return;
   let requestedZoom = null;
+  let zoomSheet;
   const apply = () => {
     if (requestedZoom === null || !document.documentElement) return;
-    const next = String(requestedZoom);
-    if (document.documentElement.style.getPropertyValue('zoom') !== next) {
-      document.documentElement.style.setProperty('zoom', next, 'important');
-      window.dispatchEvent(new Event('rivo-page-zoom'));
+    if (requestedZoom === 1) {
+      if (!zoomSheet?.isConnected) return;
+      zoomSheet.remove();
+    } else {
+      zoomSheet ??= document.createElement('style');
+      const rule = `:root { zoom:${requestedZoom}!important; }`;
+      if (zoomSheet.isConnected && zoomSheet.textContent === rule) return;
+      zoomSheet.textContent = rule;
+      if (!zoomSheet.isConnected) document.documentElement.appendChild(zoomSheet);
     }
+    window.dispatchEvent(new Event('rivo-page-zoom'));
   };
   window.__rivoLauncherReflow = {setZoom(scale) {
     if (!Number.isFinite(scale)) return;

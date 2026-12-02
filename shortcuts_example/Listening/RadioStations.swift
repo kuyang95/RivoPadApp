@@ -43,6 +43,10 @@ nonisolated enum RadioStations {
         pattern: #"(?<![a-z0-9.])(?:(fm|am)\s*)?([0-9]{2,4}(?:\.[0-9]+)?)(?:\s*(mhz|khz))?(?![a-z0-9.])"#
     )
 
+    private static let searchNames = Dictionary(uniqueKeysWithValues: stations.map {
+        ($0.id, normalized(([$0.title, $0.subtitle] + $0.aliases).joined(separator: " ")))
+    })
+
     static func search(_ query: String) throws -> [ListeningItem] {
         guard !stations.isEmpty else { throw URLError(.cannotDecodeContentData) }
         let input = query.precomposedStringWithCompatibilityMapping.lowercased()
@@ -57,7 +61,7 @@ nonisolated enum RadioStations {
         let text = frequencyPattern.stringByReplacingMatches(in: input, range: range, withTemplate: " ")
         let terms = text.split(whereSeparator: \.isWhitespace).map { normalized(String($0)) }.filter { !$0.isEmpty }
         return stations.filter { station in
-            let target = normalized(([station.title, station.subtitle] + station.aliases).joined(separator: " "))
+            let target = searchNames[station.id] ?? ""
             return terms.allSatisfy { target.contains($0) } && frequencyTerms.allSatisfy { value, band, unit in
                 (station.frequencies ?? []).contains { frequency in
                     let fm = frequency.contains(".")
@@ -74,18 +78,23 @@ nonisolated enum RadioStations {
         let name = normalized(item.title)
         return stations.first { $0.legacyNames.contains { normalized($0) == name } }?.item ?? item
     }
-    static func adjacent(_ item: ListeningItem, direction: Int) -> ListeningItem? {
-        guard let station = byID[canonical(item).id] else { return nil }
-        let region = station.subtitle.components(separatedBy: " · ").first
+    private static let regionalOrder: [String: [RadioStation]] = {
         func frequency(_ station: RadioStation) -> Double {
             let values = station.frequencies ?? []
             return values.filter { $0.contains(".") }.compactMap(Double.init).min()
                 ?? values.compactMap(Double.init).min().map { 1000 + $0 } ?? .greatestFiniteMagnitude
         }
-        let rows = stations.filter { $0.subtitle.components(separatedBy: " · ").first == region }.sorted {
-            let a = frequency($0), b = frequency($1)
-            return a == b ? $0.id < $1.id : a < b
+        return Dictionary(grouping: stations) { $0.subtitle.components(separatedBy: " · ")[0] }.mapValues { group in
+            group.sorted {
+                let a = frequency($0), b = frequency($1)
+                return a == b ? $0.id < $1.id : a < b
+            }
         }
+    }()
+
+    static func adjacent(_ item: ListeningItem, direction: Int) -> ListeningItem? {
+        guard let station = byID[canonical(item).id],
+              let rows = regionalOrder[station.subtitle.components(separatedBy: " · ")[0]] else { return nil }
         guard rows.count > 1, let index = rows.firstIndex(where: { $0.id == station.id }) else { return nil }
         return rows[(index + direction + rows.count) % rows.count].item
     }

@@ -1,6 +1,47 @@
 import CryptoKit
 import Foundation
 
+/// Android `PublicationSummaryCard`에 보이는 값: 형식·제목·읽기 순서·목차·페이지·아카이브 파일 수.
+nonisolated struct ReaderBookSummary:
+    Codable,
+    Equatable,
+    Sendable
+{
+    let modifiedAt: Date?
+    let fileName: String
+    let formatName: String
+    let title: String
+    let readingOrderCount: Int
+    let tocCount: Int
+    let pageCount: Int
+    let assetCount: Int
+
+    static func load(
+        from fileURL: URL
+    ) throws -> ReaderBookSummary {
+        let data = try Data(
+            contentsOf: fileURL,
+            options: .mappedIfSafe
+        )
+        let archive = try EPUBArchive(data: data)
+        let book = try AccessiblePublicationParser.parse(archive: archive)
+        return make(book: book, archive: archive, fileURL: fileURL)
+    }
+
+    static func make(book: EPUBBook, archive: EPUBArchive, fileURL: URL) -> ReaderBookSummary {
+        ReaderBookSummary(
+            modifiedAt: try? fileURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+            fileName: fileURL.lastPathComponent,
+            formatName: book.format.displayName,
+            title: book.title,
+            readingOrderCount: book.chapters.count,
+            tocCount: book.navigationItems.count,
+            pageCount: book.pageListItems.count,
+            assetCount: archive.entryCount
+        )
+    }
+}
+
 nonisolated struct EPUBLibraryBook:
     Identifiable,
     Equatable,
@@ -14,6 +55,7 @@ nonisolated struct EPUBLibraryBook:
     let fileSize: Int64
     let contentDigest: String?
     let publicationIdentifier: String?
+    var summary: ReaderBookSummary? = nil
 
     var activityDate: Date {
         lastOpenedAt ?? importedAt
@@ -73,6 +115,7 @@ private nonisolated struct EPUBLibraryMetadata:
     var fileSize: Int64
     var contentDigest: String?
     var publicationIdentifier: String?
+    var summary: ReaderBookSummary?
 }
 
 actor EPUBLibraryStore {
@@ -233,9 +276,8 @@ actor EPUBLibraryStore {
         }
 
         // Validate only selected files, and retain their publication identity for duplicates and progress.
-        let publication = try AccessiblePublicationParser.parse(
-            data: Data(contentsOf: sourceURL, options: .mappedIfSafe)
-        )
+        let archive = try EPUBArchive(data: Data(contentsOf: sourceURL, options: .mappedIfSafe))
+        let publication = try AccessiblePublicationParser.parse(archive: archive)
         let replacedBooks = existingBooks.filter {
             $0.publicationIdentifier == publication.identifier
         }
@@ -296,7 +338,8 @@ actor EPUBLibraryStore {
                 ),
                 contentDigest:
                     copiedDigest.value,
-                publicationIdentifier: publication.identifier
+                publicationIdentifier: publication.identifier,
+                summary: ReaderBookSummary.make(book: publication, archive: archive, fileURL: destinationURL)
             )
             try writeMetadata(for: book)
             metadataCommitted = true
@@ -439,6 +482,15 @@ actor EPUBLibraryStore {
         return storedBook
     }
 
+    func rememberSummary(_ summary: ReaderBookSummary, for entry: EPUBLibraryBook) throws {
+        let directory = entry.fileURL.deletingLastPathComponent()
+        guard directory.deletingLastPathComponent().standardizedFileURL == booksDirectory.standardizedFileURL,
+              var current = try book(in: directory), current.fileURL == entry.fileURL,
+              current.fileSize == entry.fileSize, current.summary == nil else { return }
+        current.summary = summary
+        try writeMetadata(for: current)
+    }
+
     private func ensureBooksDirectory()
         throws
     {
@@ -546,9 +598,13 @@ actor EPUBLibraryStore {
             ),
             contentDigest:
                 metadata?.contentDigest,
-            publicationIdentifier:
-                metadata?
-                    .publicationIdentifier
+            publicationIdentifier: metadata?.publicationIdentifier,
+            summary: metadata?.summary.flatMap { summary in
+                guard summary.fileName == fileURL.lastPathComponent, metadata?.fileSize == fileValues.fileSize.map(Int64.init),
+                      let saved = summary.modifiedAt, let actual = fileValues.contentModificationDate,
+                      abs(saved.timeIntervalSince(actual)) < 0.001 else { return nil }
+                return summary
+            }
         )
         if metadata == nil
             || metadata?.fileName
@@ -601,8 +657,8 @@ actor EPUBLibraryStore {
             fileSize: book.fileSize,
             contentDigest:
                 book.contentDigest,
-            publicationIdentifier:
-                book.publicationIdentifier
+            publicationIdentifier: book.publicationIdentifier,
+            summary: book.summary
         )
         let directory =
             book.fileURL
@@ -640,7 +696,8 @@ actor EPUBLibraryStore {
                 ?? book.contentDigest,
             publicationIdentifier:
                 publicationIdentifier
-                ?? book.publicationIdentifier
+                ?? book.publicationIdentifier,
+            summary: book.summary
         )
         try writeMetadata(
             for: updated

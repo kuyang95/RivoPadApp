@@ -81,6 +81,8 @@ nonisolated struct EPUBArchive: Sendable {
         self.entries = try Self.readEntries(from: data)
     }
 
+    var entryCount: Int { entries.count }
+
     var paths: [String] {
         entries.keys.sorted()
     }

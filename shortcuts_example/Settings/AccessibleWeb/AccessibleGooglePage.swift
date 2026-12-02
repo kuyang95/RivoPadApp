@@ -3,9 +3,13 @@ import Foundation
 /// Google-only presentation; the original live AI section keeps citations and expansion.
 enum AccessibleGooglePage {
     static func bootstrap(enabled: Bool, appearanceEnabled: Bool = true, palette: AccessibleWebPalette = .dark) -> String {
+        source + "\n" + settings(enabled: enabled, appearanceEnabled: appearanceEnabled, palette: palette, favorites: BrowserFavorites.json)
+    }
+
+    static func settings(enabled: Bool, appearanceEnabled: Bool, palette: AccessibleWebPalette, favorites: String) -> String {
         let language = AppLanguage.current().localizationCode ?? Locale.current.language.languageCode?.identifier ?? "ko"
         let supportedLanguage = ["ko", "en", "ja"].contains(language) ? language : "ko"
-        return source + "\nwindow.__rivoGoogleSimple?.set({enabled: \(enabled), language: '\(supportedLanguage)', appearanceEnabled: \(appearanceEnabled), palette: '\(palette.rawValue)', nativePageZoom: true, favorites: (location.protocol === 'https:' && /^(www\\.)?google\\.(com|co\\.kr)$/i.test(location.hostname) && ['', '/', '/webhp'].includes(location.pathname) ? \(BrowserFavorites.json) : [])});"
+        return "window.__rivoGoogleSimple?.set({enabled: \(enabled), language: '\(supportedLanguage)', appearanceEnabled: \(appearanceEnabled), palette: '\(palette.rawValue)', nativePageZoom: true, favorites: (location.protocol === 'https:' && /^(www\\.)?google\\.(com|co\\.kr)$/i.test(location.hostname) && ['', '/', '/webhp'].includes(location.pathname) ? \(favorites) : [])});"
     }
 
     static let source = #"""
@@ -274,7 +278,7 @@ enum AccessibleGooglePage {
     if(kind==='home'){
       const heading=node('h2',s.favorites);heading.id='rivo-google-favorites-title';
       const nav=node('nav');nav.setAttribute('aria-labelledby',heading.id);
-      [[s.naver,'https://www.naver.com','N'],[s.daum,'https://www.daum.net','D'],[s.youtube,'https://www.youtube.com','play'],[s.wiki,`https://${config.language==='ja'?'ja':config.language==='en'?'en':'ko'}.wikipedia.org`,'W']].concat((config.favorites||[]).filter(item=>typeof item?.name==='string'&&/^https:\/\//.test(item?.url||'')).slice(0,24).map(item=>[item.name,item.url,'custom',item.icon])).forEach(([label,href,glyph,siteIcon])=>{
+      [[s.naver,'https://m.naver.com','N'],[s.daum,'https://m.daum.net','D'],[s.youtube,'https://m.youtube.com','play'],[s.wiki,`https://${config.language==='ja'?'ja':config.language==='en'?'en':'ko'}.wikipedia.org`,'W']].concat((config.favorites||[]).filter(item=>typeof item?.name==='string'&&/^https:\/\//.test(item?.url||'')).slice(0,24).map(item=>[item.name,item.url,'custom',item.icon])).forEach(([label,href,glyph,siteIcon])=>{
         const link=node('a');link.href=href;link.className='favorite';link.setAttribute('aria-label',label);
         const mark=node('span');mark.className='favorite-mark';mark.setAttribute('aria-hidden','true');mark.setAttribute('data-rivo-web-preserve','');
         const site={N:'naver',D:'daum',play:'youtube',W:'wiki'}[glyph]||'custom';mark.setAttribute('data-site',site);
@@ -321,6 +325,33 @@ enum AccessibleGooglePage {
       list = node('ol'); list.setAttribute('aria-label', s.sites);
       results.append(heading, status, list); document.body.append(results);
     }
+  }
+  // Keep the return point with its own history entry, including when WebView rebuilds the document.
+  let restoreReturnPoint = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
+  document.addEventListener('click', event => {
+    const link = event.target.closest?.('#rivo-google-results a.result-link');
+    if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const state = history.state;
+    if (state !== null && Object.getPrototypeOf(state) !== Object.prototype) return;
+    try {
+      history.replaceState({...state, rivoResult: {href:link.href, y:scrollY}}, '');
+    } catch (_) { /* The link still navigates if the browser disallows a history update. */ }
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted || performance.getEntriesByType('navigation')[0]?.type === 'back_forward') {
+      restoreReturnPoint = true;
+      schedule();
+    }
+  });
+  function restoreResult() {
+    if (!restoreReturnPoint || !list?.children.length) return;
+    const saved = history.state?.rivoResult;
+    const link = saved && [...list.querySelectorAll('a.result-link')].find(node => node.href === saved.href);
+    if (!link) return;
+    restoreReturnPoint = false;
+    if (document.activeElement !== document.body && document.activeElement !== link) return;
+    link.focus({preventScroll:true});
+    if (Number.isFinite(saved.y)) window.scrollTo({top:saved.y,behavior:'instant'});
   }
   function findAI() {
     const headings = document.querySelectorAll('h2, [role="heading"], #main span');
@@ -535,10 +566,18 @@ enum AccessibleGooglePage {
     }
     // Google can append its AI/main container after our document-start UI.
     // Keep the website list after the live AI section in visual and reading order.
-    if (results && document.body.lastElementChild !== results) document.body.append(results);
+    if (results && document.body.lastElementChild !== results) {
+      if (document.body.moveBefore && results.isConnected) document.body.moveBefore(results, null);
+      else {
+        const focused = results.contains(document.activeElement) ? document.activeElement : null;
+        document.body.append(results);
+        focused?.focus({preventScroll:true});
+      }
+    }
     resetMarks(new Set([header, ...(results ? [results] : []), ...(ai ? [ai] : [])]));
     document.documentElement.setAttribute('data-rivo-google-simple', kind);
     formatSources(ai);
+    if (kind === 'results') restoreResult();
   }
   function schedule() { if (!window.__rivoBrowserPreparation && !timer) timer = setTimeout(refresh, 120); }
   window.__rivoGoogleSimple = {

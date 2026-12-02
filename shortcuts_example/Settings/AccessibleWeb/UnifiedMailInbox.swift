@@ -23,6 +23,9 @@ struct UnifiedMailInbox: View {
     @Binding var accountID: String?
     @Binding var folder: MailFolder
     @Binding var scrollID: String?
+    @Binding var lastMessageID: String?
+    @FocusState private var focusedMessageID: String?
+    @AccessibilityFocusState(for: .voiceOver) private var spokenMessageID: String?
     private enum Selection {
         case account, folder, compose, manageAccounts, chooseLogoutAccount
         case confirmLogout(MailAccount)
@@ -68,14 +71,10 @@ struct UnifiedMailInbox: View {
 
     private var messages: [MailInboxItem] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        return visibleAccounts.flatMap { account -> [MailInboxItem] in
-            if case .loaded(let messages, _, _) = result(for: account) { return messages }
-            return []
-        }.filter {
-            query.isEmpty || $0.subject.localizedCaseInsensitiveContains(query) || $0.sender.localizedCaseInsensitiveContains(query)
-        }.enumerated().sorted {
-            $0.element.received == $1.element.received ? $0.offset < $1.offset : $0.element.received > $1.element.received
-        }.map(\.element)
+        let ordered = browser.orderedMessages(for: visibleAccounts.map { MailInboxKey(account: $0, folder: folder) })
+        return query.isEmpty ? ordered : ordered.filter {
+            $0.subject.localizedCaseInsensitiveContains(query) || $0.sender.localizedCaseInsensitiveContains(query)
+        }
     }
 
     private struct RefreshKey: Equatable {
@@ -133,12 +132,13 @@ struct UnifiedMailInbox: View {
                                 divider
                             }
                         }
-                        ForEach(messages) { item in
+                        let rows = messages
+                        ForEach(rows) { item in
                             row(item)
                                 .id(item.id)
                             divider
                         }
-                        if !loading && messages.isEmpty && visibleAccounts.allSatisfy({ account in
+                        if !loading && rows.isEmpty && visibleAccounts.allSatisfy({ account in
                             if case .loaded = result(for: account) { return true }
                             return false
                         }) {
@@ -354,7 +354,10 @@ struct UnifiedMailInbox: View {
         let metadata = [item.sender, item.time].filter { !$0.isEmpty }.joined(separator: " · ")
         let announcement = [subject, metadata]
             .filter { !$0.isEmpty }.joined(separator: ", ")
-        return Button { browser.openMailAccount(item.account, target: item.url) } label: {
+        return Button {
+            lastMessageID = item.id
+            browser.openMailAccount(item.account, target: item.url, folder: folder)
+        } label: {
             VStack(alignment: .leading, spacing: 5) {
                 Text(verbatim: subject)
                     .visionCraftAndroidText(21, weight: .medium).lineLimit(2)
@@ -362,6 +365,14 @@ struct UnifiedMailInbox: View {
             }.frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
                 .padding(.vertical, 8).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(Text(verbatim: announcement))
+            .focused($focusedMessageID, equals: item.id)
+            .accessibilityFocused($spokenMessageID, equals: item.id)
+            .onAppear {
+                guard lastMessageID == item.id else { return }
+                focusedMessageID = item.id
+                spokenMessageID = item.id
+                lastMessageID = nil
+            }
     }
 
     private var moreFooter: some View {
@@ -396,6 +407,8 @@ struct UnifiedMailInbox: View {
         loading = false
         loadingMore = false
         moreFailed = false
+        let warmAccount = selectedAccount ?? visibleAccounts.first { $0.provider.id == "naver" }
+        browser.selectMailFolder(isActive && warmAccount?.provider.id == "naver" ? warmAccount.map { MailInboxKey(account: $0, folder: folder) } : nil)
         guard isActive, !supportsFolders || availableFolders.contains(folder) else { return }
         let requestedFolder = folder
         let requestedRefresh = refresh
@@ -429,11 +442,13 @@ struct UnifiedMailInbox: View {
         }
         // Keep the accounts that share one web data store in order.
         let batches = Dictionary(grouping: pending) { $0.account.storeIdentifier }
-        let fetch: @Sendable ([Request]) async -> [MailInboxKey: MailInboxResult] = { batch in
+        let fetch: @Sendable ([Request]) async -> [MailInboxKey: MailInboxResult] = { [browser] batch in
             var loaded: [MailInboxKey: MailInboxResult] = [:]
             for request in batch {
                 guard !Task.isCancelled else { break }
-                loaded[request.key] = await MailInboxReader.read(request.account, folder: requestedFolder, after: request.after)
+                loaded[request.key] = await MailInboxReader.read(request.account, folder: requestedFolder, after: request.after) { page in
+                    browser.retainMailFolder(request.key, page: page)
+                }
             }
             return loaded
         }

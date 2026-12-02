@@ -9,7 +9,7 @@ enum BrowserPagePreparation {
       !/^https?:$/.test(location.protocol) || window.__rivoBrowserPreparation) return;
   const googlePage = location.protocol === 'https:' && /^(www\.)?google\.(com|co\.kr)$/i.test(location.hostname) &&
     ['/', '/webhp', '/search'].includes(location.pathname);
-  if (!appearanceEnabled && !(simpleGoogleEnabled && googlePage)) return;
+  if (!googlePage || (!appearanceEnabled && !simpleGoogleEnabled)) return;
 
   const style = document.createElement('style');
   const canvas = embedded ? 'transparent' : palette === 'dark' ? '#202124' : '#FFFFFF';

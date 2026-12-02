@@ -9,37 +9,90 @@ enum EasyYouTubePage {
 
     static var source: String {
         let literals = [
+            "__RIVO_YOUTUBE_ORIGINAL__": AppLocalization.string("YouTube에서 열기"),
             "__RIVO_YOUTUBE_TITLE__": AppLocalization.string("유튜브"),
             "__RIVO_YOUTUBE_ACCOUNT_STATUS__": AppLocalization.string(checkingAccountTitle),
             "__RIVO_YOUTUBE_REFRESH_LABEL__": AppLocalization.string("새로고침"),
             "__RIVO_YOUTUBE_UPDATED_FORMAT__": AppLocalization.string("%@ 갱신").replacingOccurrences(of: "%@", with: "{time}")
         ]
-        return literals.reduce(template) { source, item in
+        return shortsSource + "\n" + literals.reduce(template) { source, item in
             let json = (try? JSONEncoder().encode(item.value)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
             return source.replacingOccurrences(of: item.key, with: json)
         }
     }
 
+    static let shortsSource = #"""
+(() => {
+  'use strict';
+  const isShorts=()=>location.pathname==='/shorts'||location.pathname.startsWith('/shorts/');
+  if(window.top!==window || location.protocol!=='https:' ||
+     !['m.youtube.com','www.youtube.com','youtube.com'].includes(location.hostname) ||
+     !isShorts() || window.__rivoEasyYouTubeInstalled)return;
+  window.__rivoEasyYouTubeInstalled=true;
+  const leaveShorts=()=>{if(!isShorts())location.reload();};
+  window.navigation?.addEventListener('currententrychange',leaveShorts);
+  window.addEventListener('popstate',leaveShorts);
+  document.addEventListener('yt-navigate-finish',leaveShorts);
+  const styleShorts=()=>{
+    const style=document.createElement('style');
+    style.textContent=`
+      ytm-mobile-topbar-renderer.shorts-topbar, .reel-player-overlay-top-bar { display:none!important; }
+      yt-reel-metapanel-view-model, reel-action-bar-view-model { zoom:1.5; }
+      @media (max-height:520px), (max-width:380px) {
+        yt-reel-metapanel-view-model, reel-action-bar-view-model { zoom:1.25; }
+      }
+    `;
+    document.documentElement.appendChild(style);
+  };
+  if(document.documentElement)styleShorts();
+  else document.addEventListener('DOMContentLoaded',styleShorts,{once:true});
+  const pauseHiddenMedia=()=>{if(document.hidden||window.__rivoYouTubeContentActive===false){
+    for(const media of document.querySelectorAll('video,audio'))if(!media.paused)media.pause();
+  }};
+  document.addEventListener('play',pauseHiddenMedia,true);
+  document.addEventListener('visibilitychange',pauseHiddenMedia);
+  window.__rivoYouTubePrototype={
+    usesOriginalShorts:true,
+    startupReady:()=>!!document.body,
+    setActive(active){window.__rivoYouTubeContentActive=active;pauseHiddenMedia();},
+    back(){
+      try{sessionStorage.setItem('rivo.youtube.return-focus.v1',JSON.stringify({route:'/',at:Date.now()}));}catch(_){}
+      location.replace('/');return true;
+    }
+  };
+  window.__rivoPageZoom?.set(100);
+})();
+"""#
+
     private static let template = #"""
 
 (() => {
   'use strict';
-  if(window.top!==window || !['m.youtube.com','www.youtube.com','youtube.com'].includes(location.hostname) || (location.pathname.startsWith('/embed/')||location.pathname==='/signin'))return;
+  // Only the app's private display document sets this flag. It never loads YouTube scripts.
+  const localHome = location.href === 'about:blank' && window.__rivoLocalHome === true;
+  if(window.top!==window || (!localHome && !['m.youtube.com','www.youtube.com','youtube.com'].includes(location.hostname)) || (location.pathname.startsWith('/embed/')||location.pathname==='/signin'))return;
+  // An explicit link from a restricted embed opens YouTube's own watch controls.
+  if (location.pathname==='/watch' && location.hash==='#rivo-original') return;
   if(window.__rivoEasyYouTubeInstalled)return;
   window.__rivoEasyYouTubeInstalled=true;
+  const isShorts=()=>location.pathname==='/shorts'||location.pathname.startsWith('/shorts/');
+  // SPA transitions into Shorts need the original document without the feed overlay.
+  if(!localHome){
+    const enterShorts=()=>{if(isShorts())location.reload();};
+    window.navigation?.addEventListener('currententrychange',enterShorts);
+    window.addEventListener('popstate',enterShorts);
+    document.addEventListener('yt-navigate-finish',enterShorts);
+  }
   const install=()=>{
   const rivoTheme=window.__rivoWebTheme||{bg:'#101C2D',surface:'#1C2D43',text:'#F5F3E9',edge:'#7F93AB',link:'#E6EF87',scheme:'dark'};
   const youtubeTitle=__RIVO_YOUTUBE_TITLE__;
-  const nextShortLabel=/다음 동영상|Next video|次の動画/i,previousShortLabel=/이전 동영상|Previous video|前の動画/i;
-  const shortButtons=()=>[...document.body.querySelectorAll('button[aria-label]')];
-  const shortButton=(buttons,next)=>buttons.find(button=>(next?nextShortLabel:previousShortLabel).test(button.getAttribute('aria-label')));
-  const canUseShortButton=button=>!!button&&!button.disabled&&button.getAttribute('aria-disabled')!=='true';
   const themeCSS=`--bg:${rivoTheme.bg};--surface:${rivoTheme.surface};--text:${rivoTheme.text};--muted:${rivoTheme.text};--accent:${rivoTheme.link};--soft:${rivoTheme.surface};--border:${rivoTheme.edge};--on-accent:${rivoTheme.bg}`;
 
 (() => {
   'use strict';
   // Development prototype. Playback uses the public YouTube IFrame Player API.
   // No media extraction, credentials, cookies, or resolver service are used here.
+  if (localHome) return;
   window.__rivoOfficialPlayer?.close();
   const element = (tag, attrs = {}, children = []) => {
     const node = document.createElement(tag);
@@ -47,7 +100,7 @@ enum EasyYouTubePage {
     for (const child of children) node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
     return node;
   };
-  let closeCurrent = null, activePlayer = null, changeShort = null, prepareShort = null, cancelShort = null;
+  let closeCurrent = null, activePlayer = null;
   // A hidden launcher page or paused screen must never start playback, even when the player becomes ready later.
   const contentInactive = () => window.__rivoYouTubeContentActive === false;
   const originalAction = fn => { const old=document.body.inert;document.body.inert=false;try{return fn();}finally{document.body.inert=old;} };
@@ -152,22 +205,18 @@ enum EasyYouTubePage {
   window.__rivoOfficialPlayer = {
     close() { closeCurrent?.(); },
     pause() { activePlayer?.pauseVideo?.(); },
-    prepareShortTransition() { prepareShort?.(); },
-    cancelShortTransition() { cancelShort?.(); },
     state() {
       if (!activePlayer) return null;
       return {state:activePlayer.getPlayerState?.(),time:activePlayer.getCurrentTime?.(),duration:activePlayer.getDuration?.(),rate:activePlayer.getPlaybackRate?.()};
     },
-    open({videoId,title,startSeconds=0,short=false,autoplay=false,onChannel,onPrevious,onNext}) {
+    open({videoId,title,startSeconds=0,autoplay=false,onChannel}) {
       if(!/^[\w-]{11}$/.test(videoId||''))throw new Error('올바른 영상 ID가 필요해요.');
       if(typeof window.YT?.Player!=='function')throw new Error('플레이어를 준비하고 있어요.');
-      if(short&&changeShort?.({videoId,title,startSeconds,autoplay}))return 'Rivo official Shorts updated';
       closeCurrent?.();
       document.querySelectorAll('video,audio').forEach(media=>media.pause());
       const previousInert=document.body.inert,previousFocus=document.activeElement;
       const host=element('div',{'data-rivo-official-player':'','data-rivo-player-preparing':'','data-video-id':videoId});
       Object.assign(host.style,{position:'fixed',inset:'0',zIndex:'2147483600'});
-      if(short){host.style.opacity='0';host.style.pointerEvents='none';host.inert=true;}
       const root=host.attachShadow({mode:'open'});
       root.appendChild(element('style',{},[`
         :host{color-scheme:dark;${themeCSS};display:block;background:var(--bg);color:var(--text);font:17px/1.5 system-ui,-apple-system,sans-serif}
@@ -175,7 +224,7 @@ enum EasyYouTubePage {
         ${window.__rivoLauncherEmbedded?':host{background:transparent}':''}
         *{box-sizing:border-box}[hidden]{display:none!important}main{height:100%;min-height:0;overflow:auto;overflow-anchor:none;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;-webkit-overflow-scrolling:touch;padding:12px;display:flex;flex-direction:column;gap:14px;max-width:1400px;margin:auto}main>*{flex-shrink:0}h1{font-size:22px;line-height:1.45;margin:0;overflow-wrap:anywhere}h2{font-size:22px;margin:8px 0}p{margin:0;color:var(--muted)}
         button{font:inherit;min-height:56px;padding:12px 18px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text)}button{cursor:pointer}button:disabled{opacity:.55}button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
-        .screen{width:100%;aspect-ratio:16/9;min-height:200px;background:#000;overflow:hidden;border-radius:16px;position:relative;flex:none}.screen.portrait{width:440px;max-width:100%;aspect-ratio:9/16;min-height:360px;align-self:center}.screen iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}.timeline{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;row-gap:0}.time{grid-column:1/-1;font-size:16px;font-variant-numeric:tabular-nums;color:var(--muted)}.timeline input{width:100%;min-height:48px;min-width:0;margin:0;accent-color:var(--text)}.short-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%;max-width:720px;align-self:center}.short-actions button{min-width:0;border:0;background:var(--surface);overflow-wrap:anywhere}.short-actions[data-loading]{visibility:hidden;pointer-events:none}.screen.portrait{border:0;box-shadow:none}main:focus{outline:none}#speed{min-width:72px;min-height:56px;padding:8px;border:0;border-radius:8px;background:transparent;font-size:21px;font-weight:600;cursor:pointer}#channel{display:flex;align-items:center;gap:14px;width:100%;min-height:80px;padding:10px 0 16px;border:0;border-radius:0;background:transparent;text-align:start;overflow-wrap:anywhere}.channel-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}.channel-name{font-size:23px;font-weight:700;line-height:1.4}.channel-hint{font-size:14px;font-weight:450;line-height:1.5;color:var(--muted)}.channel-arrow{flex:none;font-size:32px;font-weight:400;color:var(--muted)}.channel-avatar{width:52px;height:52px;flex:none;object-fit:cover;border:0;border-radius:50%}.comment-section{display:grid;gap:22px;margin-top:18px}.comment-heading{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.comment-heading h2{margin:0;font-size:18px;font-weight:650}.comment-heading #comment-status{margin:0;font-size:14px}.comments{display:grid;gap:30px}.comment{display:flex;flex-direction:column;gap:10px;padding:0;background:transparent;border:0;border-radius:0;overflow-wrap:anywhere}.comment-author{display:flex;align-items:baseline;gap:8px;color:var(--muted);font-size:14px;line-height:1.5}.comment strong{font-size:14px;font-weight:500}.comment p{margin:0;color:var(--text);white-space:pre-wrap;font-size:20px;line-height:1.7}#status:empty{display:none}#comment-status{min-height:1.5em}#more-comments{align-self:flex-start;justify-self:start;min-height:56px;padding:8px 0;border:0;border-radius:0;background:transparent;font-weight:650;text-decoration:underline;text-underline-offset:5px}
+        .screen{width:100%;aspect-ratio:16/9;min-height:200px;background:#000;overflow:hidden;border-radius:16px;position:relative;flex:none}.screen iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}.timeline{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;row-gap:0}.time{grid-column:1/-1;font-size:16px;font-variant-numeric:tabular-nums;color:var(--muted)}.timeline input{width:100%;min-height:48px;min-width:0;margin:0;accent-color:var(--text)}main:focus{outline:none}#speed{min-width:72px;min-height:56px;padding:8px;border:0;border-radius:8px;background:transparent;font-size:21px;font-weight:600;cursor:pointer}#channel{display:flex;align-items:center;gap:14px;width:100%;min-height:80px;padding:10px 0 16px;border:0;border-radius:0;background:transparent;text-align:start;overflow-wrap:anywhere}.channel-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}.channel-name{font-size:23px;font-weight:700;line-height:1.4}.channel-hint{font-size:14px;font-weight:450;line-height:1.5;color:var(--muted)}.channel-arrow{flex:none;font-size:32px;font-weight:400;color:var(--muted)}.channel-avatar{width:52px;height:52px;flex:none;object-fit:cover;border:0;border-radius:50%}.comment-section{display:grid;gap:22px;margin-top:18px}.comment-heading{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.comment-heading h2{margin:0;font-size:18px;font-weight:650}.comment-heading #comment-status{margin:0;font-size:14px}.comments{display:grid;gap:30px}.comment{display:flex;flex-direction:column;gap:10px;padding:0;background:transparent;border:0;border-radius:0;overflow-wrap:anywhere}.comment-author{display:flex;align-items:baseline;gap:8px;color:var(--muted);font-size:14px;line-height:1.5}.comment strong{font-size:14px;font-weight:500}.comment p{margin:0;color:var(--text);white-space:pre-wrap;font-size:20px;line-height:1.7}#status:empty{display:none}#comment-status{min-height:1.5em}#more-comments{align-self:flex-start;justify-self:start;min-height:56px;padding:8px 0;border:0;border-radius:0;background:transparent;font-weight:650;text-decoration:underline;text-underline-offset:5px}
 
         #speed-dialog{
           width:min(420px,calc(100% - 32px));max-height:calc(100% - 32px);padding:16px;
@@ -194,9 +243,8 @@ enum EasyYouTubePage {
         .speed-close{display:block;margin:12px 0 0 auto}
       `]));
       const main=element('main',{role:'dialog','aria-modal':'true','aria-labelledby':'official-title',tabindex:'-1'});
-      const screen=element('div',{class:short?'screen portrait':'screen'}),target=element('div');screen.appendChild(target);
+      const screen=element('div',{class:'screen'}),target=element('div');screen.appendChild(target);
       const heading=element('h1',{id:'official-title'},[title||'YouTube 동영상']);
-      heading.hidden=short;if(short){main.removeAttribute('aria-labelledby');main.setAttribute('aria-label','YouTube 쇼츠');}
       const time=element('span',{id:'time',class:'time','aria-hidden':'true'},['0:00 / 0:00']);
       const seek=element('input',{id:'seek',type:'range',min:0,max:1,value:0,step:1,disabled:'','aria-label':'재생 위치'});
       const speed = element('button', {
@@ -217,30 +265,21 @@ enum EasyYouTubePage {
       const comments=element('div',{id:'comments',class:'comments'});
       const commentStatus=element('p',{id:'comment-status',role:'status','aria-live':'polite'},['댓글을 불러오는 중…']);
       const more=element('button',{id:'more-comments',hidden:''},['댓글 더 보기']);
-      const timeline=element('div',{class:'timeline'},[seek,speed,time]);timeline.hidden=short;status.hidden=short;
+      const timeline=element('div',{class:'timeline'},[seek,speed,time]);
       main.append(screen,heading,timeline,status);
-      if (!short) main.appendChild(speedDialog);
-      let previousButton,nextButton,shortActions;
-      if(short){
-        previousButton=element('button',{id:'short-previous'},['이전']);nextButton=element('button',{id:'short-next'},['다음']);
-        previousButton.onclick=()=>onPrevious?.();nextButton.onclick=()=>onNext?.();
-        shortActions=element('div',{class:'short-actions','data-loading':'','aria-hidden':'true'},[previousButton,nextButton]);shortActions.inert=true;
-        main.appendChild(shortActions);
-      }else main.append(channel,element('section',{class:'comment-section','aria-labelledby':'comments-heading'},[
+      const openOriginal=element('a',{target:'_blank',rel:'noopener',hidden:''},[__RIVO_YOUTUBE_ORIGINAL__]);
+      openOriginal.href='https://m.youtube.com/watch?v='+videoId+'#rivo-original';
+      openOriginal.style.color='inherit';
+      main.append(openOriginal,speedDialog);
+      main.append(channel,element('section',{class:'comment-section','aria-labelledby':'comments-heading'},[
         element('div',{class:'comment-heading'},[element('h2',{id:'comments-heading'},['댓글']),commentStatus]),comments,more]));
       root.appendChild(main);document.body.inert=true;document.documentElement.appendChild(host);
-      let player=null,ready=false,closed=false,seeking=false,timer=null,shown=3,totalCommentCount='',commentsOpenAttempts=0,lastCommentsOpenAt=0,commentsRequestAt=0,commentsRequestCount=0,startedAt=Date.now(),presented=!short,shortSwitching=false;
-      const present=()=>{
-        if(closed||presented)return;presented=true;host.inert=false;host.style.pointerEvents='';host.style.opacity='1';
-        if(!matchMedia('(prefers-reduced-motion: reduce)').matches)host.animate([{opacity:0},{opacity:1}],{duration:180,easing:'ease-out'});
-        window.dispatchEvent(new Event('rivo-official-player-presented'));main.focus({preventScroll:true});
-      };
-      const commentCache=new Map();let details={},endedShortID='',detailsDirty=true,lastDetailsRead=0;
+      let player=null,ready=false,closed=false,seeking=false,timer=null,shown=3,totalCommentCount='',commentsOpenAttempts=0,lastCommentsOpenAt=0,commentsRequestAt=0,commentsRequestCount=0,startedAt=Date.now();
+      const commentCache=new Map();let details={},detailsDirty=true,lastDetailsRead=0;
       // The source page is outside this shadow root: observe its changes without
       // rebuilding our player or repeatedly scanning an unchanged source DOM.
       const detailsObserver=new MutationObserver(()=>{detailsDirty=true;});
-      detailsObserver.observe(document.body,{subtree:true,childList:true,characterData:true,
-        attributes:short,attributeFilter:short?['aria-label','aria-disabled','disabled']:undefined});
+      detailsObserver.observe(document.body,{subtree:true,childList:true,characterData:true});
       let captionDefaultsDone=false,captionModuleSeen=false,captionDefaultChanges=0,captionInitialRequested=false,changingCaptionDefaults=false,captionDeadline=Infinity,captionPlaybackStarted=false;
       const applyDefaultCaptionsOff=target=>{
         if(closed||!ready||captionDefaultsDone||changingCaptionDefaults||Date.now()>captionDeadline||captionDefaultChanges>=4)return;
@@ -268,48 +307,24 @@ enum EasyYouTubePage {
         const vertical=(parseFloat(style.paddingTop)||0)+(parseFloat(style.paddingBottom)||0);
         // Fit the official iframe inside both dimensions of the actual widget viewport.
         const height=Math.min(main.clientHeight||innerHeight,window.visualViewport?.height||innerHeight);
-        const controls=short?(shortActions?.offsetHeight||56)+gap:heading.offsetHeight+timeline.offsetHeight+gap*2;
-        const ratio=short?9/16:16/9;
+        const controls=heading.offsetHeight+timeline.offsetHeight+gap*2;
+        const ratio=16/9;
         const width=Math.max(1,Math.floor(Math.min(Math.max(1,main.clientWidth-horizontal),Math.max(1,height-vertical-controls)*ratio)));
         const next=`${width}px`;
         screen.style.minHeight='0';screen.style.alignSelf='center';
         if(screen.style.width!==next)screen.style.width=next;
       };
       const resizeObserver=window.ResizeObserver?new ResizeObserver(resizePlayer):null;
-      [main,heading,timeline,shortActions].filter(Boolean).forEach(node=>resizeObserver?.observe(node));
+      [main,heading,timeline].filter(Boolean).forEach(node=>resizeObserver?.observe(node));
       window.addEventListener('resize',resizePlayer);window.visualViewport?.addEventListener('resize',resizePlayer);resizePlayer();
-      const updateShortState=state=>{
-        if(!shortActions)return;
-        const loaded=ready&&!shortSwitching&&[0,1,2,5].includes(state);
-        shortActions.toggleAttribute('data-loading',!loaded);shortActions.inert=!loaded;
-        if(loaded)shortActions.removeAttribute('aria-hidden');else shortActions.setAttribute('aria-hidden','true');
-      };
-      if(short){
-        prepareShort=()=>{shortSwitching=true;updateShortState(null);player?.pauseVideo?.();};
-        cancelShort=()=>{shortSwitching=false;updateShortState(player?.getPlayerState?.());};
-        changeShort=next=>{
-          if(closed||!ready)return false;
-          captionDefaultsDone=false;captionModuleSeen=false;captionDefaultChanges=0;captionInitialRequested=false;captionDeadline=Infinity;captionPlaybackStarted=false;
-          shortSwitching=true;updateShortState(null);host.setAttribute('data-video-id',next.videoId);
-          player.getIframe().title=next.title||'YouTube 쇼츠';
-          player.loadVideoById({videoId:next.videoId,startSeconds:Math.max(0,next.startSeconds||0)});
-          return true;
-        };
-      }
       const clock=value=>{const n=Number.isFinite(value)?Math.floor(Math.max(0,value)):0;return n>=3600?`${Math.floor(n/3600)}:${String(Math.floor(n/60)%60).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`:`${Math.floor(n/60)}:${String(n%60).padStart(2,'0')}`;};
-      const say=(text,error=false)=>{if(status.textContent!==text)status.textContent=text;status.hidden=short&&!error;};
+      const say=text=>{if(status.textContent!==text)status.textContent=text;};
       const updateDetails=(force=false)=>{
         if(closed||contentInactive()||document.visibilityState==='hidden')return;
-        const now=Date.now(),needsComments=!short&&!commentCache.size&&!details.disabled&&totalCommentCount!=='0개';
+        const now=Date.now(),needsComments=!commentCache.size&&!details.disabled&&totalCommentCount!=='0개';
         if(!force&&(now-lastDetailsRead<1000||(!detailsDirty&&
-          (short||(!needsComments&&!commentsRequestAt&&details.channelName)))))return;
+          (!needsComments&&!commentsRequestAt&&details.channelName))))return;
         lastDetailsRead=now;detailsDirty=false;
-        if(short){
-          const buttons=shortButtons();
-          previousButton.disabled=!canUseShortButton(shortButton(buttons,false));
-          nextButton.disabled=!canUseShortButton(shortButton(buttons,true));
-          return;
-        }
         details=readDetails(shown+5);
         if(details.channelName&&details.channelURL){channel.disabled=false;channelHint.hidden=false;channelArrow.hidden=false;channel.setAttribute('aria-label',`${details.channelName}, 채널 영상 보기`);if(channelName.textContent!==details.channelName)channelName.textContent=details.channelName;}
         if(details.channelAvatar){if(avatar.getAttribute('src')!==details.channelAvatar){avatar.hidden=false;avatar.src=details.channelAvatar;}}
@@ -350,7 +365,7 @@ enum EasyYouTubePage {
         const current=player.getCurrentTime(),duration=player.getDuration(),label=`${clock(current)} / ${clock(duration)}`;if(time.textContent!==label)time.textContent=label;
         seek.max=Math.max(1,Number.isFinite(duration)?duration:0);seek.disabled=!(duration>0);if(!seeking)seek.value=current;seek.setAttribute('aria-valuetext',time.textContent);updateSpeed(player.getPlaybackRate());
       };
-      const close=()=>{if(closed)return;closed=true;clearInterval(timer);detailsObserver.disconnect();resizeObserver?.disconnect();window.removeEventListener('resize',resizePlayer);window.visualViewport?.removeEventListener('resize',resizePlayer);player?.destroy();if(activePlayer===player)activePlayer=null;host.remove();document.body.inert=previousInert;window.dispatchEvent(new Event('rivo-official-player-closed'));if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});closeCurrent=null;changeShort=null;prepareShort=null;cancelShort=null;};
+      const close=()=>{if(closed)return;closed=true;clearInterval(timer);detailsObserver.disconnect();resizeObserver?.disconnect();window.removeEventListener('resize',resizePlayer);window.visualViewport?.removeEventListener('resize',resizePlayer);player?.destroy();if(activePlayer===player)activePlayer=null;host.remove();document.body.inert=previousInert;window.dispatchEvent(new Event('rivo-official-player-closed'));if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});closeCurrent=null;};
       closeCurrent=close;
       seek.oninput=()=>{seeking=true;};seek.onchange=()=>{seeking=false;player.seekTo(Math.max(0,Math.min(Number(seek.value),player.getDuration())),true);};
       const updateSpeed = rate => {
@@ -402,7 +417,7 @@ enum EasyYouTubePage {
         }
         if(event.key==='Tab'){
           const scope = speedDialog.open ? speedDialog : main;
-          const items = [...scope.querySelectorAll('button,input,iframe')]
+          const items = [...scope.querySelectorAll('button,input,iframe,a[href]')]
             .filter(item => !item.disabled && !item.closest('[hidden],[inert],dialog:not([open])'));
           if(event.shiftKey&&root.activeElement===items[0]){event.preventDefault();items.at(-1)?.focus();}
           else if(!event.shiftKey&&root.activeElement===items.at(-1)){event.preventDefault();items[0]?.focus();}
@@ -414,23 +429,18 @@ enum EasyYouTubePage {
           events:{
             onReady:event=>{if(closed){event.target.destroy();return;}ready=true;host.removeAttribute('data-rivo-player-preparing');activePlayer=event.target;applyDefaultCaptionsOff(event.target);speed.disabled=false;
               const frame=event.target.getIframe();frame.title=title||'YouTube 동영상';frame.setAttribute('allow','autoplay; encrypted-media; picture-in-picture; fullscreen');frame.removeAttribute('aria-hidden');frame.setAttribute('tabindex','0');
-              if(autoplay&&!contentInactive())event.target.playVideo?.();present();updateShortState(event.target.getPlayerState?.());say('');update();},
+              if(autoplay&&!contentInactive())event.target.playVideo?.();say('');update();},
             onStateChange:event=>{if(closed)return;
               if(contentInactive()&&[1,3].includes(event.data))(event.target||player).pauseVideo?.();
-              if(event.data===0&&short&&!shortSwitching){
-                const finishedID=host.getAttribute('data-video-id');
-                if(endedShortID!==finishedID){endedShortID=finishedID;if(onNext?.()===true)return;}
-              }
-              if([1,5].includes(event.data))shortSwitching=false;
-              if(event.data===1){endedShortID='';if(!captionPlaybackStarted){captionPlaybackStarted=true;captionDeadline=Date.now()+8000;}applyDefaultCaptionsOff(event.target||player);}updateShortState(event.data);const labels={0:'',1:'',2:'일시정지',3:''};say(labels[event.data]||'');update();},
+              if(event.data===1){if(!captionPlaybackStarted){captionPlaybackStarted=true;captionDeadline=Date.now()+8000;}applyDefaultCaptionsOff(event.target||player);}const labels={0:'',1:'',2:'일시정지',3:''};say(labels[event.data]||'');update();},
             onApiChange:event=>{applyDefaultCaptionsOff(event.target||player);},
             onPlaybackRateChange:event=>{if(!closed)updateSpeed(event.data);},
-            onAutoplayBlocked:()=>{if(!closed){host.removeAttribute('data-rivo-player-preparing');shortSwitching=false;present();updateShortState(player.getPlayerState?.());say('동영상을 눌러 재생해 주세요.');}},
-            onError:event=>{if(closed)return;host.removeAttribute('data-rivo-player-preparing');present();updateShortState(null);speed.disabled=true;if(speedDialog.open)speedDialog.close();seek.disabled=true;say(`영상을 재생할 수 없어요. 오류 ${event.data}. 이전 화면에서 다른 영상을 선택해 주세요.`,true);}
+            onAutoplayBlocked:()=>{if(!closed){host.removeAttribute('data-rivo-player-preparing');say('동영상을 눌러 재생해 주세요.');}},
+            onError:event=>{if(closed)return;openOriginal.hidden=!(event.data===101||event.data===150);host.removeAttribute('data-rivo-player-preparing');speed.disabled=true;if(speedDialog.open)speedDialog.close();seek.disabled=true;say(`영상을 재생할 수 없어요. 오류 ${event.data}. 이전 화면에서 다른 영상을 선택해 주세요.`);}
           }});
         timer=setInterval(update,500);updateDetails();
       }catch(error){close();throw error;}
-      if(!short)main.focus({preventScroll:true});return 'Rivo official player opened';
+      main.focus({preventScroll:true});return 'Rivo official player opened';
     }
   };
   return 'Rivo official player ready';
@@ -440,8 +450,8 @@ enum EasyYouTubePage {
 // No media extraction, credential access, private API requests, or local resolver.
 (() => {
   'use strict';
-  if (!['m.youtube.com','www.youtube.com','youtube.com'].includes(location.hostname)) throw new Error('YouTube page required');
-  if (!window.__rivoOfficialPlayer) throw new Error('Install official-player.js first');
+  if (!localHome && !['m.youtube.com','www.youtube.com','youtube.com'].includes(location.hostname)) throw new Error('YouTube page required');
+  if (!localHome && !window.__rivoOfficialPlayer) throw new Error('Install official-player.js first');
   window.__rivoYouTubePrototype?.uninstall();
   const make=(tag,attrs={},text='')=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(text)e.textContent=text;return e;};
   let host=null, root=null, previousInert=false, previousFocus=null, selection=null;
@@ -451,40 +461,102 @@ enum EasyYouTubePage {
   let watchPlaybackFrame=null,watchPlaybackAttempted=false;
   // React to source changes without walking the original YouTube DOM on every timer tick.
   // The Rivo UI is outside body, so our own rendering does not invalidate this snapshot.
+  let homeUpdate = 0;
+  let useOriginalHome = false;
+  const localFeedPath=()=>location.pathname==='/' || location.pathname==='/feed/subscriptions';
+  const homeBridge = () => !useOriginalHome && !localHome && (window.rivoHomeFeed || window.webkit?.messageHandlers?.rivoHomeFeed);
   const sourceObserver=new MutationObserver(()=>{
     sourceRevision++;
+    if (homeBridge() && contentActive && !document.hidden && !homeUpdate && (localFeedPath() || !timer)) {
+      homeUpdate = setTimeout(() => { homeUpdate = 0; if (!localFeedPath()) startRefreshTimer(); refresh(); }, 80);
+    }
     scheduleWatchPlayback();
   });
-  sourceObserver.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,
+  if (!localHome) sourceObserver.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,
     attributeFilter:['href','src','srcset','hidden','aria-hidden']});
   const refreshLabel=__RIVO_YOUTUBE_REFRESH_LABEL__,updatedFormat=__RIVO_YOUTUBE_UPDATED_FORMAT__;
   const refreshTimeFormatter=new Intl.DateTimeFormat(document.documentElement.lang||navigator.language,{hour:'numeric',minute:'2-digit'});
-  const feedCacheKey='rivo.youtube.feed.v1',feedIdleLimit=30*60*1000;
-  const readFeedCache=()=>{try{const value=JSON.parse(sessionStorage.getItem(feedCacheKey)||'null');return value&&Array.isArray(value.routes)&&Number.isFinite(value.lastSeen)?value:null;}catch(_){return null;}};
+  const feedCacheKey='rivo.youtube.feed.v1',feedStateKey='rivo.youtube.feed.state.v1',feedIdleLimit=30*60*1000;
+  // Only the compact state changes on a scroll or a visibility transition.
+  let storedRoutes=null,storedBaseTime=null,storedState='';
+  const readFeedCache=()=>{
+    try{
+      const value=JSON.parse(sessionStorage.getItem(feedCacheKey));
+      if(!value||!Array.isArray(value.routes)||!Number.isFinite(value.lastSeen))return null;
+      storedRoutes=value.routes;storedBaseTime=value.lastSeen;storedState='';
+      const raw=sessionStorage.getItem(feedStateKey);
+      if(raw){
+        try{
+          const state=JSON.parse(raw);
+          if(state?.base===storedBaseTime&&Number.isFinite(state.lastSeen)&&Array.isArray(state.scrolls)){
+            value.lastSeen=state.lastSeen;
+            for(const entry of value.routes){
+              const position=state.scrolls.find(pair=>Array.isArray(pair)&&pair[0]===entry.route);
+              if(position&&Number.isFinite(position[1]))entry.scroll=position[1];
+            }
+            storedState=raw;
+          }
+        }catch(_){}
+      }
+      return value;
+    }catch(_){return null;}
+  };
   let feedCache=readFeedCache()||{routes:[],lastSeen:Date.now()},feedRestored=false,restoreFeedScroll=null,lastFeedTouch=0,feedCacheInvalidated=false;
   let contentActive=window.__rivoYouTubeContentActive!==false;
   if(Date.now()-feedCache.lastSeen>feedIdleLimit||Date.now()<feedCache.lastSeen)feedCache={routes:[],lastSeen:Date.now()};
-  const writeFeedCache=()=>{try{sessionStorage.setItem(feedCacheKey,JSON.stringify(feedCache));}catch(_){}};
+  const writeFeedCache=()=>{
+    try{
+      sessionStorage.removeItem(feedStateKey);
+      sessionStorage.setItem(feedCacheKey,JSON.stringify(feedCache));
+      storedRoutes=feedCache.routes;storedBaseTime=feedCache.lastSeen;storedState='';
+    }catch(_){storedRoutes=null;}
+  };
+  const writeFeedState=()=>{
+    if(storedRoutes!==feedCache.routes){writeFeedCache();return;}
+    const state=JSON.stringify({base:storedBaseTime,lastSeen:feedCache.lastSeen,scrolls:feedCache.routes.map(entry=>[entry.route,entry.scroll])});
+    if(state===storedState)return;
+    try{sessionStorage.setItem(feedStateKey,state);storedState=state;}catch(_){writeFeedCache();}
+  };
   const saveFeed=()=>{
     if(!root||!feedItems.size||!feedRoute||feedRefreshing||feedCacheInvalidated||feedCache.needsRefresh||location.pathname+location.search!==feedRoute||/^\/(?:watch|shorts)(?:[/?]|$)/.test(feedRoute)||restoreFeedScroll!==null)return;
-    const entry={route:feedRoute,section,updatedAt:feedUpdatedAt,scroll:root.querySelector('main')?.scrollTop||0,items:[...feedItems.values()].slice(0,120)};
+    const scroll=root.querySelector('main')?.scrollTop||0;
+    const cached=feedCache.routes.at(-1);
+    const current=feedItems.values();
+    if(storedRoutes===feedCache.routes&&cached?.route===feedRoute&&cached.section===section&&
+       cached.updatedAt===feedUpdatedAt&&Array.isArray(cached.items)&&cached.items.length===feedItems.size&&
+       cached.items.every(old=>{
+         const item=current.next().value;
+         return old&&old.id===item.id&&old.title===item.title&&old.imageURL===item.imageURL&&
+           old.meta===item.meta&&old.duration===item.duration&&old.short===item.short;
+       })){
+      if(scroll!==cached.scroll){cached.scroll=scroll;writeFeedState();}
+      return;
+    }
+    const entry={route:feedRoute,section,updatedAt:feedUpdatedAt,scroll,items:[...feedItems.values()].slice(0,120)};
     feedCache.routes=feedCache.routes.filter(value=>value.route!==feedRoute).concat(entry).slice(-4);writeFeedCache();
   };
   const touchFeed=()=>{
-    if(contentActive&&document.visibilityState!=='hidden'&&Date.now()-lastFeedTouch>15000){feedCache.lastSeen=Date.now();lastFeedTouch=Date.now();writeFeedCache();}
+    if(contentActive&&document.visibilityState!=='hidden'&&Date.now()-lastFeedTouch>15000){feedCache.lastSeen=Date.now();lastFeedTouch=feedCache.lastSeen;writeFeedState();}
+  };
+  let feedHidden=false;
+  const saveHiddenFeed=()=>{
+    if(contentActive&&!feedHidden)feedCache.lastSeen=Date.now();
+    feedHidden=true;
+    saveFeed();writeFeedState();
   };
   const activateFeed=(active,{native=true}={})=>{
-    if(!active){saveFeed();if(contentActive){feedCache.lastSeen=Date.now();writeFeedCache();}}
+    if(!active)saveHiddenFeed();
     else {
+      feedHidden=false;
       const latest=readFeedCache();
       if(latest)feedCache=latest;
       if(Date.now()-feedCache.lastSeen>feedIdleLimit){feedCache={routes:[],lastSeen:Date.now(),needsRefresh:true};feedRestored=false;writeFeedCache();}
     }
     contentActive=active;if(native)window.__rivoYouTubeContentActive=active;
-    if(active){touchFeed();scheduleWatchPlayback();}
+    if(active){if (!localHome && host && (feedCache.needsRefresh || sourceRevision!==feedSourceRevision)) startRefreshTimer();touchFeed();scheduleWatchPlayback();}
   };
   const feedVisibility=()=>activateFeed(document.visibilityState!=='hidden'&&window.__rivoYouTubeContentActive!==false,{native:false});
-  const feedPageHide=()=>{saveFeed();if(contentActive){feedCache.lastSeen=Date.now();writeFeedCache();}};
+  const feedPageHide=saveHiddenFeed;
   const returnFocusKey='rivo.youtube.return-focus.v1';
   const readReturnFocus=()=>{
     try{
@@ -532,25 +604,22 @@ enum EasyYouTubePage {
   const durationValue=text=>{const value=(text||'').trim();return /^(?:\d{1,3}:)?\d{1,3}:[0-5]\d$/.test(value)?value:'';};
   const spokenDuration=value=>{const parts=value.split(':').map(Number);return parts.length===3?`${parts[0]}시간 ${parts[1]}분 ${parts[2]}초`:`${parts[0]}분 ${parts[1]}초`;};
   const intentKey='rivo.youtube.playback.v1';
-  const readIntent=()=>{try{const value=JSON.parse(sessionStorage.getItem(intentKey)||'null');return value&&Date.now()-value.createdAt>=0&&Date.now()-value.createdAt<120000&&['watch','shorts'].includes(value.kind)?value:null;}catch(_){return null;}};
-  let playbackIntent=readIntent(),watchOrigin=null,autoShorts=playbackIntent?.kind==='shorts',lastOpenedVideo='',shortTransitionFrom=null;
+  const readIntent=()=>{try{const value=JSON.parse(sessionStorage.getItem(intentKey)||'null');return value&&Date.now()-value.createdAt>=0&&Date.now()-value.createdAt<120000&&value.kind==='watch'?value:null;}catch(_){return null;}};
+  let playbackIntent=readIntent(),watchOrigin=null,lastOpenedVideo='';
   const rememberIntent=value=>{playbackIntent={...value,createdAt:Date.now()};try{sessionStorage.setItem(intentKey,JSON.stringify(playbackIntent));}catch(_){}};
   const clearIntent=()=>{playbackIntent=null;try{sessionStorage.removeItem(intentKey);}catch(_){}};
-  const currentVideoID=()=>location.pathname.startsWith('/shorts/')?location.pathname.split('/')[2]:location.pathname==='/watch'?new URLSearchParams(location.search).get('v'):null;
-  const moveShort=next=>{const button=shortButton(shortButtons(),next);if(canUseShortButton(button)){rememberIntent({kind:'shorts'});autoShorts=true;startPending('shorts');originalAction(()=>button.click());return true;}return false;};
+  const currentVideoID=()=>location.pathname==='/watch'?new URLSearchParams(location.search).get('v'):null;
   const openPlayback=()=>{
-    const id=currentVideoID(),short=location.pathname.startsWith('/shorts/');
-    if(!/^[\w-]{11}$/.test(id||'')||id===lastOpenedVideo||typeof window.YT?.Player!=='function'||(short&&(!autoShorts||id===shortTransitionFrom)))return;
-    if(!short)watchPlaybackAttempted=true;
-    lastOpenedVideo=id;shortTransitionFrom=null;
-    const title=(playbackIntent?.id===id?playbackIntent.title:null)||document.querySelector('h1,h2')?.textContent.trim()||(short?'쇼츠 영상':'YouTube 동영상');
-    const autoplay=short?autoShorts:playbackIntent?.kind==='watch'&&playbackIntent.id===id;
-    if(!short){
-      watchOrigin=playbackIntent?.id===id&&playbackIntent.feed?{route:playbackIntent.feed,id}:null;
-      clearIntent();
-    }
-    try{if(!short)host.inert=true;window.__rivoOfficialPlayer.open({videoId:id,title,short,autoplay,
-      onChannel:url=>{clearIntent();autoShorts=false;location.assign(url);},onPrevious:()=>moveShort(false),onNext:()=>moveShort(true)});if(!short)host.inert=true;}
+    const id=currentVideoID();
+    if(!/^[\w-]{11}$/.test(id||'')||id===lastOpenedVideo||typeof window.YT?.Player!=='function')return;
+    watchPlaybackAttempted=true;
+    lastOpenedVideo=id;
+    const title=(window.__rivoFeedPlaybackID===id?window.__rivoFeedPlaybackTitle:null)||(playbackIntent?.id===id?playbackIntent.title:null)||document.querySelector('h1,h2')?.textContent.trim()||'YouTube 동영상';
+    const autoplay=(playbackIntent?.kind==='watch'&&playbackIntent.id===id)||window.__rivoFeedPlaybackID===id;
+    watchOrigin=playbackIntent?.id===id&&playbackIntent.feed?{route:playbackIntent.feed,id}:null;
+    clearIntent();
+    try{host.inert=true;window.__rivoOfficialPlayer.open({videoId:id,title,autoplay,
+      onChannel:url=>{clearIntent();location.assign(url);}});host.inert=true;}
     catch(error){lastOpenedVideo='';host.inert=false;say(error.message);}
   };
   const labels={home:'내 추천',subscriptions:'구독 영상',shorts:'쇼츠',search:'검색',channel:'채널 영상'};
@@ -575,8 +644,8 @@ enum EasyYouTubePage {
     }
     button.disabled=feedRefreshing||accountState!=='signed-in'||!!pending||$('grid').getAttribute('aria-busy')==='true';
   };
-  const reloadHomeFeed=()=>{
-    const button=$('feed-refresh');if(button.disabled)return;
+  const reloadHomeFeed=(fromLocal=false)=>{
+    const button=$('feed-refresh');if(button.disabled && fromLocal!==true)return;
     feedCache.routes=feedCache.routes.filter(value=>value.route.split('?')[0]!=='/');feedCache.lastSeen=Date.now();writeFeedCache();feedRestored=false;
     feedRefreshing=true;button.disabled=true;button.setAttribute('aria-busy','true');
     clearIntent();morePending=null;signature='';loading(true);say('영상 목록을 새로고침하고 있어요');
@@ -618,28 +687,23 @@ enum EasyYouTubePage {
     }
     return items;
   };
-  const nativeTab=name=>[...document.querySelectorAll('ytm-pivot-bar-item-renderer')].find(e=>name==='Shorts'?/^(Shorts|쇼츠|ショート)$/i.test(e.textContent.trim()):e.textContent.trim()===name)?.querySelector('[role="tab"],a[href]');
-  const emptySubscriptions=()=>sectionForURL()==='subscriptions' && [...document.querySelectorAll('ytm-background-promo-renderer,ytd-background-promo-renderer,ytm-message-renderer,ytd-message-renderer,ytm-item-section-renderer')].some(e=>!e.querySelector('ytm-video-with-context-renderer,ytm-rich-item-renderer,ytd-video-renderer,ytd-rich-item-renderer')&&/마음에 드는 채널을 구독|구독.*영상.*없|아직 구독한 채널|subscribe to.*channels|haven.t subscribed|no (?:new )?(?:videos|subscriptions)|チャンネルに登録して|登録チャンネル.*(?:ありません|ない)/i.test(e.textContent));
+  const nativeTab=name=>[...document.querySelectorAll('ytm-pivot-bar-item-renderer')].find(e=>e.textContent.trim()===name)?.querySelector('[role="tab"],a[href]');
+  const emptySubscriptions=()=>sectionForURL()==='subscriptions' && [...document.querySelectorAll('ytm-background-promo-renderer,ytd-background-promo-renderer,ytm-message-renderer,ytd-message-renderer,ytm-item-section-renderer')].some(e=>!e.closest('[hidden],[aria-hidden="true"]')&&!e.querySelector('ytm-video-with-context-renderer,ytm-rich-item-renderer,ytd-video-renderer,ytd-rich-item-renderer')&&/마음에 드는 채널을 구독|구독.*영상.*없|아직 구독한 채널|subscribe to.*channels|haven.t subscribed|no (?:new )?(?:videos|subscriptions)|チャンネルに登録して|登録チャンネル.*(?:ありません|ない)/i.test(e.textContent));
   const setSection=(next,{focus=false}={})=>{
     section=next;root.querySelector('main').setAttribute('aria-label',`${youtubeTitle} ${labels[next]}`);
     for(const b of root.querySelectorAll('[data-section]')){if(b.dataset.section===next)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
     $('heading').textContent=labels[next];
-    // Keep the outgoing shell in place until the official Shorts frame is ready.
-    if(next!=='shorts'){
-      $('search-form').hidden=false;root.querySelector('nav').hidden=false;
-      root.querySelector('header').hidden=!!window.__rivoLauncherEmbedded;
-      $('grid').hidden=false;$('status').hidden=false;$('empty-subscriptions').hidden=true;$('more').hidden=true;
-    }
-    if(focus&&next!=='shorts'){
+    $('search-form').hidden=false;root.querySelector('nav').hidden=false;
+    root.querySelector('header').hidden=!!window.__rivoLauncherEmbedded;
+    $('grid').hidden=false;$('status').hidden=false;$('empty-subscriptions').hidden=true;$('more').hidden=true;
+    if(focus){
       root.querySelector('main').scrollTop=0;
       const heading=$('heading'),selectedTab=root.querySelector('[aria-current="page"]');
       const target=next==='search'?$('query'):heading.closest('[hidden]')?(selectedTab||$('query')):heading;
       target.focus({preventScroll:true});
     }
   };
-  const playerPresented=()=>{if(host){finishStartup();host.setAttribute('data-player-presented','');host.inert=true;}};
-  window.addEventListener('rivo-official-player-presented',playerPresented);
-  const playerClosed=()=>{if(host){host.removeAttribute('data-player-presented');host.inert=false;if(selection?.isConnected)selection.focus({preventScroll:true});}};
+  const playerClosed=()=>{if(host){host.inert=false;if(selection?.isConnected)selection.focus({preventScroll:true});}};
   window.addEventListener('rivo-official-player-closed',playerClosed);
   const closeHome=()=>{
     if(timer)clearInterval(timer);timer=null;
@@ -649,32 +713,39 @@ enum EasyYouTubePage {
     if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});
   };
   const startPending=target=>{
+    startRefreshTimer();
     saveFeed();
-    if(target==='shorts'){shortTransitionFrom=currentVideoID();lastOpenedVideo='';}
-    if(target==='shorts')window.__rivoOfficialPlayer.prepareShortTransition();
-    else {window.__rivoOfficialPlayer.close();host.inert=false;}
+    window.__rivoOfficialPlayer.close();host.inert=false;
     morePending=null;loadStarted=Date.now();pending={section:target,since:Date.now(),before:snapshot().map(x=>x.id).join(',')};signature='';
-    setSection(target);if(target!=='shorts')$('grid').replaceChildren();$('grid').setAttribute('aria-busy','true');loading(target!=='shorts');
+    setSection(target);$('grid').replaceChildren();$('grid').setAttribute('aria-busy','true');loading(true);
   };
   const navigate=target=>{
     if(accountState!=='signed-in')return;
-    if(target==='shorts'){rememberIntent({kind:'shorts'});autoShorts=true;lastOpenedVideo='';}
+    if(target==='shorts'){saveFeed();clearIntent();location.assign('/shorts');return;}
     if(target==='search'){$('query').focus({preventScroll:true});return;}
     if(sectionForURL()===target&&!pending){setSection(target,{focus:true});signature='';refresh();return;}
-    const names={home:'홈',subscriptions:'구독',shorts:'Shorts'};
+    const names={home:'홈',subscriptions:'구독'};
     const native=nativeTab(names[target]);
-    const fallback=[...document.querySelectorAll('a[href]')].find(a=>target==='shorts'?/^\/shorts(?:\/|$)/.test(a.getAttribute('href')||''):a.getAttribute('href')==={home:'/',subscriptions:'/feed/subscriptions'}[target]);
+    const fallback=[...document.querySelectorAll('a[href]')].find(a=>a.getAttribute('href')==={home:'/',subscriptions:'/feed/subscriptions'}[target]);
     startPending(target);
     if(native||fallback) {
       originalAction(()=>(native||fallback).click());
       // Public navigation remains available when a site's hidden menu handler changes.
-      setTimeout(()=>{if(host&&pending?.section===target&&sectionForURL()!==target)location.assign({home:'/',subscriptions:'/feed/subscriptions',shorts:'/shorts'}[target]);},800);
-    } else location.assign({home:'/',subscriptions:'/feed/subscriptions',shorts:'/shorts'}[target]);
+      setTimeout(()=>{if(host&&pending?.section===target&&sectionForURL()!==target)location.assign({home:'/',subscriptions:'/feed/subscriptions'}[target]);},800);
+    } else location.assign({home:'/',subscriptions:'/feed/subscriptions'}[target]);
   };
-  const play=(item,button)=>{
-    if(accountState!=='signed-in')return;
+  let openingHomeVideo=false;
+  const play=async(item,button)=>{
+    if(accountState!=='signed-in'||openingHomeVideo)return;
     selection=button;saveFeed();feedRestored=true;
-    if(item.short){rememberIntent({kind:'shorts',id:item.id,title:item.title});autoShorts=true;lastOpenedVideo='';openPlayback();return;}
+    if(item.short){clearIntent();location.assign('/shorts/'+item.id);return;}
+    const bridge=window.webkit?.messageHandlers?.rivoYouTubePlayHome;
+    if(bridge&&localFeedPath()&&section===sectionForURL()&&!pending){
+      const route=routeKey();openingHomeVideo=true;
+      try{if(await bridge.postMessage({id:item.id,title:item.title})===true)return;}catch(_){}
+      finally{openingHomeVideo=false;}
+      if(!contentActive||route!==routeKey()||accountState!=='signed-in')return;
+    }
     rememberIntent({kind:'watch',id:item.id,title:item.title,feed:feedRoute});
     if(currentVideoID()===item.id){lastOpenedVideo='';openPlayback();return;}
     location.assign('/watch?v='+item.id);
@@ -716,7 +787,12 @@ enum EasyYouTubePage {
       details.classList.toggle('with-views',!!views);details.hidden=!views&&!age;
       const duration=button.querySelector('.duration');
       if(duration.textContent!==item.duration)duration.textContent=item.duration||'';duration.hidden=!item.duration;
-      button.onclick=()=>play(item,button);
+      button.onclick=()=>{
+        if (localHome) {
+          selection=button;
+          localAction('play',item.id);
+        } else play(item,button);
+      };
     }
     existing.forEach(button=>button.remove());
     if(firstPaint&&!matchMedia('(prefers-reduced-motion: reduce)').matches)grid.animate([{opacity:0},{opacity:1}],{duration:180,easing:'ease-out'});
@@ -759,6 +835,7 @@ enum EasyYouTubePage {
     else if(document.readyState==='complete'&&(link||button))next='signed-out';
     accountState=next;
     const signedIn=next==='signed-in';
+    if (!signedIn && previous !== next) homeBridge()?.postMessage('null');
     // Account and first-feed preparation share one continuous startup surface.
     updateStartupPresentation();
     for(const button of root.querySelectorAll('nav button'))button.disabled=!signedIn;
@@ -775,7 +852,12 @@ enum EasyYouTubePage {
     return signedIn;
   };
   const refresh=()=>{
-    if(!host||!contentActive||document.visibilityState==='hidden')return;touchFeed();pauseOriginal();if(!refreshAccount())return;openPlayback();
+    if(!host||!contentActive||document.visibilityState==='hidden')return;
+    if(isShorts()){location.reload();return;}
+    touchFeed();
+    if(startupComplete&&signature&&section==='home'&&feedRoute===routeKey()&&feedSourceRevision===sourceRevision&&
+       !pending&&!morePending&&!returnFocus&&!feedCache.needsRefresh&&window.ytcfg?.get?.('LOGGED_IN')===true)return;
+    pauseOriginal();if(!refreshAccount())return;openPlayback();
     // The watch page's recommendations must never replace the list behind the player.
     if(location.pathname==='/watch'){
       if(document.querySelector('[data-rivo-official-player]'))finishStartup();
@@ -794,39 +876,36 @@ enum EasyYouTubePage {
     feedSourceRevision=sourceRevision;lastFeedScan=scanTime;
     const items=snapshot(),ids=items.map(i=>i.id).join(',');
     if(pending){
-      if(pending.waitTab){
-        const name={home:'홈',subscriptions:'구독',shorts:'Shorts'}[pending.waitTab],tab=nativeTab(name);
-        if(tab){delete pending.waitTab;originalAction(()=>tab.click());return;}
-      }
       if(Date.now()-pending.since>12000){
-        const retryShort=pending.section==='shorts'&&!!document.querySelector('[data-rivo-official-player]');
-        pending=null;
-        if(retryShort){
-          shortTransitionFrom=null;
-          window.__rivoOfficialPlayer.cancelShortTransition();
-        }else{
-          loading(false);$('more').hidden=true;$('status').hidden=false;
-          say('불러오기가 오래 걸려요. 메뉴를 다시 눌러 주세요.');finishStartup();
-        }
+        pending=null;loading(false);$('more').hidden=true;$('status').hidden=false;
+        say('불러오기가 오래 걸려요. 메뉴를 다시 눌러 주세요.');finishStartup();
         return;
       }
-      const shortReady=current==='shorts'&&/^[\w-]{11}$/.test(currentVideoID()||'')&&currentVideoID()!==shortTransitionFrom;
-      if(current!==pending.section||(!items.length&&!emptySubscriptions()&&!shortReady)||Date.now()-pending.since<350)return;
+      const empty=current==='subscriptions'&&emptySubscriptions();
+      const subscriptionReady=current==='subscriptions'&&(empty||items.length&&ids!==pending.before);
+      if(current!==pending.section||(!items.length&&!empty)||(!subscriptionReady&&Date.now()-pending.since<350))return;
       if(items.length&&ids===pending.before&&Date.now()-pending.since<1800)return;
       pending=null;setSection(current,{focus:true});
     }else if(key!==lastRoute){setSection(current);signature='';}
     lastRoute=key;
     if(current!==section)return;
-    if(current==='shorts'){
-      loading(false);
-      if(!document.querySelector('[data-rivo-official-player]')&&Date.now()-loadStarted>12000){say('쇼츠를 아직 불러오지 못했어요. 뒤로가기로 홈에 돌아가 다시 열어 주세요.');$('status').hidden=false;finishStartup();}
-      return;
-    }
     // YouTube virtualizes and lazy-loads the hidden original feed. Keep the visible
     // cards stable while source nodes unload; discard the cache on actual navigation.
-    if(feedRoute!==key){saveFeed();feedRoute=key;feedItems.clear();feedRestored=false;restoreFeedScroll=null;feedUpdatedAt=null;loadStarted=Date.now();morePending=null;restoreCachedFeed(key);}
-    const confirmedEmpty=!feedRestored&&current==='subscriptions'&&emptySubscriptions();
-    if(confirmedEmpty)feedItems.clear();
+    if(feedRoute!==key){
+      saveFeed();feedRoute=key;feedItems.clear();feedRestored=false;restoreFeedScroll=null;
+      feedUpdatedAt=null;loadStarted=Date.now();morePending=null;
+      // On a fresh subscription visit the provider supplies the current account's list.
+      // During playback the local document already retains the selection and scroll.
+      if(current!=='subscriptions'||!homeBridge())restoreCachedFeed(key);
+    }
+    const confirmedEmpty=current==='subscriptions'&&!items.length&&emptySubscriptions();
+    if(confirmedEmpty){
+      feedItems.clear();
+      feedRestored=false;
+      if(feedCache.routes.some(entry=>entry.route===key)){
+        feedCache.routes=feedCache.routes.filter(entry=>entry.route!==key);writeFeedCache();
+      }
+    }
     if(feedUpdatedAt===null&&(confirmedEmpty||(!feedRestored&&items.length)))feedUpdatedAt=Date.now();
     for(const item of confirmedEmpty||feedRestored&&!morePending?[]:items){
       const previous=feedItems.get(item.id);
@@ -835,18 +914,39 @@ enum EasyYouTubePage {
     while(feedItems.size>120)feedItems.delete(feedItems.keys().next().value);
     const visible=[...feedItems.values()];
     const next=key+'|'+confirmedEmpty+'|'+visible.map(i=>i.id+':'+i.title+':'+i.imageURL+':'+i.meta+':'+i.duration).join('|');
-    if(next!==signature){signature=next;render(visible,{empty:confirmedEmpty});saveFeed();restoreListScroll();}
     const initial=!visible.length&&!confirmedEmpty&&Date.now()-loadStarted<12000;
     const moreLoading=morePending&&visible.map(item=>item.id).join(',')===morePending.ids&&Date.now()-morePending.since<12000;
     if(morePending&&!moreLoading){morePending=null;}
+    const bridge = homeBridge();
+    if (bridge && localFeedPath() && (visible.length || confirmedEmpty) && !pending) {
+      // Keep the provider document as the data source. Only the local document paints these rows.
+      const state = next + '|' + !!moreLoading;
+      if (signature !== state) {
+        signature = state;
+        const payload = JSON.stringify({path:location.pathname, empty:confirmedEmpty, items:visible, updatedAt:feedUpdatedAt, busy:!!moreLoading});
+        if (payload.length > 262144) {
+          bridge.postMessage('null');
+          useOriginalHome=true; signature=''; refresh(); return;
+        }
+        const reply=bridge.postMessage(payload);
+        reply?.then(accepted=>{
+          if (accepted===false && routeKey()===key) window.__rivoYouTubePrototype?.useWebHome();
+        }).catch(()=>window.__rivoYouTubePrototype?.useWebHome());
+        saveFeed();
+      }
+      finishStartup();
+      if (!moreLoading && timer) { clearInterval(timer); timer=null; }
+      return;
+    }
+    if(next!==signature){signature=next;render(visible,{empty:confirmedEmpty});saveFeed();restoreListScroll();}
     loading(initial||!!moreLoading,{append:visible.length>0});
     if(!initial&&!visible.length&&!confirmedEmpty){$('more').textContent='다시 불러오기';say('영상을 아직 불러오지 못했어요. 다시 시도해 주세요.');}
     else $('more').textContent='영상 더 불러오기';
     if(!initial){finishStartup();restoreReturnFocus();}
   };
   const watchCanStart=()=>!startupComplete&&!watchPlaybackAttempted&&host&&contentActive&&!document.hidden&&
-    location.pathname==='/watch'&&playbackIntent?.kind==='watch'&&playbackIntent.id===currentVideoID()&&
-    typeof playbackIntent.title==='string'&&!!playbackIntent.title.trim()&&
+    location.pathname==='/watch'&&(window.__rivoFeedPlaybackID===currentVideoID()||(playbackIntent?.kind==='watch'&&
+    playbackIntent.id===currentVideoID()&&typeof playbackIntent.title==='string'&&!!playbackIntent.title.trim()))&&
     typeof window.YT?.Player==='function'&&window.ytcfg?.get?.('LOGGED_IN')===true;
   function scheduleWatchPlayback(){
     if(watchPlaybackFrame!==null||!watchCanStart())return;
@@ -864,6 +964,16 @@ enum EasyYouTubePage {
     if(!preparing)requestAnimationFrame(restoreReturnFocus);
     if(preparing)host?.setAttribute('aria-hidden','true');
     else host?.removeAttribute('aria-hidden');
+  };
+  function startRefreshTimer(){
+    if (host && !localHome && !timer) timer=setInterval(refresh,500);
+  }
+  const feedHistoryChanged=()=>{
+    if(!localHome&&host&&feedRoute!==routeKey())startRefreshTimer();
+  };
+  window.addEventListener('popstate',feedHistoryChanged);
+  const localAction = (action, value='') => {
+    location.href='rivo-home://action/'+action+'?value='+encodeURIComponent(value);
   };
   const show=()=>{
     if(host)return;
@@ -891,7 +1001,7 @@ enum EasyYouTubePage {
       #search-form svg{width:28px;height:28px;}#search-form [aria-disabled="true"]{opacity:.5;pointer-events:none;}
       #search-form .voice-search:focus-visible{outline:3px solid ${rivoTheme.link};outline-offset:3px;}
       .grid{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;max-width:1000px;margin:auto}.card{text-align:start;padding:0;overflow:hidden;display:grid;grid-template-columns:32% minmax(0,1fr);column-gap:20px;align-items:start;border:0;border-bottom:1px solid var(--border);border-radius:0;min-width:0;background:transparent;color:var(--text)}.card:last-child{border-bottom:0}.thumbnail{position:relative;display:block;align-self:start;aspect-ratio:16/9;min-width:0;overflow:hidden;border-radius:10px;background:#171717}.card img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}.copy{min-width:0;padding:0 0 16px;display:flex;flex-direction:column;gap:7px}.title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:20px;font-weight:650;line-height:1.45;overflow-wrap:anywhere}.duration{position:absolute;right:6px;bottom:6px;max-width:calc(100% - 12px);padding:3px 5px;border-radius:4px;background:rgba(0,0,0,.85);color:#fff;font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.channel-meta{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:16px;line-height:1.5;color:var(--muted)}.meta{display:flex;flex-wrap:wrap;gap:0 8px;min-width:0;font-size:15px;line-height:1.5;color:var(--muted)}.meta>span{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.meta.with-views .posted::before{content:"· "}.status{max-width:1000px;margin:0 auto 18px;color:var(--muted);min-height:30px}.more{display:block;margin:24px auto}.feed-refresh-row{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:calc(8 * var(--feed-control-unit,1px)) calc(12 * var(--feed-control-unit,1px));max-width:1000px;margin:0 auto calc(18 * var(--feed-control-unit,1px));padding:calc(4 * var(--feed-control-unit,1px)) 0;border-top:var(--feed-control-unit,1px) solid color-mix(in srgb,var(--text) 48%,transparent);border-bottom:var(--feed-control-unit,1px) solid color-mix(in srgb,var(--text) 48%,transparent)}.feed-updated{font-size:16px;line-height:24px;color:var(--text);opacity:.8}#feed-refresh{position:relative;display:inline-flex;align-items:center;justify-content:center;max-width:100%;min-height:calc(56 * var(--feed-control-unit,1px));margin-left:auto;padding:calc(14 * var(--feed-control-unit,1px)) calc(8 * var(--feed-control-unit,1px));padding-inline-start:calc(38 * var(--feed-control-unit,1px));text-align:start;border:0;border-radius:0;background:transparent;color:var(--text);font-size:18px;line-height:26px;font-weight:400;text-decoration:none;appearance:none;-webkit-appearance:none;-webkit-tap-highlight-color:transparent}#feed-refresh svg{position:absolute;inset-inline-start:calc(8 * var(--feed-control-unit,1px));top:50%;transform:translateY(-50%);width:calc(22 * var(--feed-control-unit,1px));height:calc(22 * var(--feed-control-unit,1px))}#feed-refresh:disabled{opacity:.45}#feed-refresh:is(:hover,:active,:focus){background:transparent!important;box-shadow:none}
-      :host{transition:opacity 180ms ease-out}:host([data-player-presented]){opacity:0;pointer-events:none}
+
       .feed-stage{position:relative}.feed-stage[data-loading]{min-height:clamp(180px,36vh,360px)}
       .loading{position:absolute;inset:0;z-index:1;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:180px;margin:0 auto;color:var(--text);text-align:center}
       #loading-label{font-size:17px;font-weight:500;line-height:1.6;letter-spacing:.02em;color:var(--muted)}
@@ -991,14 +1101,25 @@ enum EasyYouTubePage {
       if(event.key==='Tab'){const list=[...root.querySelectorAll('button,input')].filter(e=>!e.disabled&&!e.closest('[hidden]'));const first=list[0],last=list.at(-1);if(event.shiftKey&&root.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&root.activeElement===last){event.preventDefault();first?.focus();}}
     });
     $('query').value=new URLSearchParams(location.search).get('search_query')||'';
-    lastRoute=routeKey();setSection(sectionForURL());refresh();timer=setInterval(refresh,500);
+    if (localHome) {
+      feedRoute='/'; accountState='signed-in'; setSection('home'); finishStartup();
+      for (const tab of root.querySelectorAll('[data-section]')) {
+        tab.onclick=()=>tab.dataset.section===section ? tab.focus({preventScroll:true}) : localAction(tab.dataset.section);
+      }
+      form.onsubmit=event=>{
+        event.preventDefault();
+        const query=queryInput.value.trim();
+        if (query) localAction('search',query);
+      };
+      voice.onclick=event=>{event.preventDefault();localAction('voice');};
+      feedRefresh.onclick=()=>localAction('refresh');
+      more.onclick=()=>localAction('more');
+      loading(true);
+      return;
+    }
+    lastRoute=routeKey();setSection(sectionForURL());startRefreshTimer();refresh();
   };
   const back = () => {
-    // Shorts always exit to YouTube home, including before the player is ready.
-    if(sectionForURL()==='shorts'||section==='shorts'||pending?.section==='shorts'){
-      autoShorts=false;shortTransitionFrom=null;lastOpenedVideo='';clearIntent();
-      rememberReturnFocus({route:'/'});startPending('home');location.replace('/');return true;
-    }
     const playerHost = document.querySelector('[data-rivo-official-player]');
     if (playerHost) {
       const speedDialog = playerHost.shadowRoot?.getElementById('speed-dialog');
@@ -1009,6 +1130,7 @@ enum EasyYouTubePage {
       const watch=location.pathname==='/watch';
       if(watch&&watchOrigin){rememberReturnFocus(watchOrigin);returnFocus=readReturnFocus();}
       window.__rivoOfficialPlayer?.close();clearIntent();
+      if(watch&&window.__rivoFeedPlaybackID===currentVideoID()){location.href='rivo-easy-youtube://return-feed';return true;}
       if(watch){if(history.length>1)history.back();else location.replace(feedCache.routes.at(-1)?.route||'/');}
       return true;
     }
@@ -1021,10 +1143,52 @@ enum EasyYouTubePage {
     document.addEventListener('load',watchScriptLoaded,true);
     document.addEventListener('DOMContentLoaded',scheduleWatchPlayback,{once:true});
   }
-  window.__rivoYouTubePrototype={show,navigate,back,setUIScale,setNativePreparing,setActive:activateFeed,accountReady:()=>accountState==='signed-in'||accountState==='signed-out',startupReady:()=>accountState==='signed-out'||(accountState==='signed-in'&&startupComplete),playbackReady:()=>accountState==='signed-out'||(startupComplete&&!document.querySelector('[data-rivo-official-player][data-rivo-player-preparing]')),state:()=>({section,path:location.pathname,pending:pending?.section||null,count:root?.querySelectorAll('.card').length||0}),
+  window.__rivoYouTubePrototype={show,navigate,back,
+    useWebHome(){
+      useOriginalHome=true; signature=''; feedSourceRevision=-1;
+      refresh(); startRefreshTimer();
+    },
+    displayHome(feed){
+      if (!localHome || !Array.isArray(feed?.items) || !['/','/feed/subscriptions'].includes(feed.path)) return false;
+      if (feedRoute!==feed.path) {
+        feedRoute=feed.path; selection=null;
+        setSection(feed.path==='/'?'home':'subscriptions',{focus:true});
+      }
+      feedUpdatedAt=feed.updatedAt;
+      render(feed.items,{empty:feed.empty===true});
+      loading(!!feed.busy,{append:true});
+      return true;
+    },
+    restoreLocalFocus(){
+      if(localHome && selection?.isConnected) selection.focus({preventScroll:true});
+    },
+    homeAction(action,value){
+      if(localHome || !contentActive || !localFeedPath() || accountState!=='signed-in') return false;
+      startRefreshTimer();
+      if (action==='play') {
+        const item=feedItems.get(value);
+        if (!item) return false;
+        play(item,null);
+      } else if (action==='more') { $('more').click(); refresh(); }
+      else if (action==='refresh') reloadHomeFeed(true);
+      else if (action==='home'||action==='subscriptions'||action==='shorts') navigate(action);
+      else return false;
+      return true;
+    },
+    invalidateHomeFeed(){
+      feedCache.routes=[];delete feedCache.needsRefresh;writeFeedCache();feedCacheInvalidated=true;
+      location.reload();
+    },
+    resumeHomeFeed(active){
+      signature='';activateFeed(active);
+      if(selection?.dataset.videoId)returnFocus={route:routeKey(),id:selection.dataset.videoId};
+      if(active)requestAnimationFrame(()=>{refresh();restoreReturnFocus();});
+    },
+    setUIScale,setNativePreparing,setActive:activateFeed,accountReady:()=>accountState==='signed-in'||accountState==='signed-out',startupReady:()=>accountState==='signed-out'||(accountState==='signed-in'&&startupComplete),playbackReady:()=>accountState==='signed-out'||(startupComplete&&!document.querySelector('[data-rivo-official-player][data-rivo-player-preparing]')),state:()=>({section,path:location.pathname,pending:pending?.section||null,count:root?.querySelectorAll('.card').length||0}),
     uninstall(){
       saveFeed();
-      sourceObserver.disconnect();
+      window.removeEventListener('popstate',feedHistoryChanged);
+      clearTimeout(homeUpdate);sourceObserver.disconnect();
       document.removeEventListener('load',watchScriptLoaded,true);
       document.removeEventListener('DOMContentLoaded',scheduleWatchPlayback);
       document.removeEventListener('visibilitychange',feedVisibility);
@@ -1032,14 +1196,13 @@ enum EasyYouTubePage {
       window.removeEventListener('pageshow',feedPageShow);
       closeHome();
       window.removeEventListener('rivo-official-player-closed',playerClosed);
-      window.removeEventListener('rivo-official-player-presented',playerPresented);
       delete window.__rivoYouTubePrototype;
     }};
   show();return 'RIVO_YOUTUBE_NAVIGATION_READY';
 })();
 
     // The official API creates and controls the unmodified official iframe.
-    if(typeof window.YT?.Player!=='function'){
+    if(!localHome && typeof window.YT?.Player!=='function'){
       const apiURL='https://www.youtube.com/iframe_api';
       const api=document.createElement('script');
       try{

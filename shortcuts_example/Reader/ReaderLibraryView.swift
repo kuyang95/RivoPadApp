@@ -1,41 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Android `PublicationSummaryCard`에 보이는 값: 형식·제목·읽기 순서·목차·페이지·아카이브 파일 수.
-nonisolated struct ReaderBookSummary:
-    Equatable,
-    Sendable
-{
-    let fileName: String
-    let formatName: String
-    let title: String
-    let readingOrderCount: Int
-    let tocCount: Int
-    let pageCount: Int
-    let assetCount: Int
-
-    static func load(
-        from fileURL: URL
-    ) throws -> ReaderBookSummary {
-        let data = try Data(
-            contentsOf: fileURL,
-            options: .mappedIfSafe
-        )
-        let book = try AccessiblePublicationParser
-            .parse(data: data)
-        let archive = try EPUBArchive(data: data)
-        return ReaderBookSummary(
-            fileName: fileURL.lastPathComponent,
-            formatName: book.format.displayName,
-            title: book.title,
-            readingOrderCount: book.chapters.count,
-            tocCount: book.navigationItems.count,
-            pageCount: book.pageListItems.count,
-            assetCount: archive.paths.count
-        )
-    }
-}
-
 /// Android `DaisyFileOpenScreen`: 안내 문장 → VcActionRow(계속 읽기 / 도서 파일 선택) → 로딩·오류·요약 패널.
 /// iOS 고유의 "내 서재" 목록은 그 아래에 유지한다.
 struct ReaderLibraryView: View {
@@ -630,6 +595,7 @@ struct ReaderLibraryView: View {
             summary = nil
             return
         }
+        if let cached = lastBook.summary { summary = cached; return }
         let fileURL = lastBook.fileURL
         let loaded = try? await Task.detached(
             priority: .utility
@@ -640,6 +606,7 @@ struct ReaderLibraryView: View {
             return
         }
         summary = loaded
+        if let loaded { try? await EPUBLibraryStore.shared.rememberSummary(loaded, for: lastBook) }
     }
 
     private func importBook(_ result: Result<[URL], Error>) {

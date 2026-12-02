@@ -390,11 +390,8 @@ final class EPUBReaderViewModel: ObservableObject {
                 try await Task.detached(
                 priority: .userInitiated
             ) {
-                let book =
-                    try AccessiblePublicationParser
-                        .parse(data: data)
-                let archive =
-                    try EPUBArchive(data: data)
+                let archive = try EPUBArchive(data: data)
+                let book = try AccessiblePublicationParser.parse(archive: archive)
                 return (book, archive)
             }.value
             let parsedBook =
@@ -793,8 +790,8 @@ struct EPUBReaderView: View {
                     book: book,
                     chapterIndex:
                         viewModel.currentChapterIndex,
-                    segmentIndex:
-                        viewModel.currentSegmentIndex
+                    segmentIndex: viewModel.currentSegmentIndex,
+                    currentArchive: { [weak viewModel] in viewModel?.publicationArchive }
                 )
                 mediaOverlayPlayer.setRate(
                     speechRate

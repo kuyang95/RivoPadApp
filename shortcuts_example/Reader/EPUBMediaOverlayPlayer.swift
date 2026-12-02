@@ -123,7 +123,7 @@ actor EPUBMediaOverlayResourceStore {
     }
 
     func audioURL(
-        for rawPath: String
+        for rawPath: String, openedArchive: EPUBArchive? = nil
     ) throws -> URL {
         let path = try EPUBArchive.normalizedPath(
             rawPath
@@ -135,7 +135,7 @@ actor EPUBMediaOverlayResourceStore {
             return cached
         }
 
-        let archive = try loadedArchive()
+        let archive = try openedArchive ?? loadedArchive()
         guard archive.contains(path) else {
             throw EPUBMediaOverlayPlaybackError
                 .audioMissing
@@ -687,6 +687,7 @@ final class EPUBMediaOverlayPlaybackController:
     private let resourceStore:
         EPUBMediaOverlayResourceStore
     private var book: EPUBBook?
+    private var currentArchive: () -> EPUBArchive? = { nil }
     private var items: [EPUBMediaOverlayItem] = []
     private var steps: [EPUBReadAloudStep] = []
     private var timeline = EPUBReadAloudTimeline(
@@ -814,7 +815,8 @@ final class EPUBMediaOverlayPlaybackController:
     func configure(
         book: EPUBBook,
         chapterIndex: Int,
-        segmentIndex: Int
+        segmentIndex: Int,
+        currentArchive: @escaping () -> EPUBArchive? = { nil }
     ) {
         pause()
         cancelLoad()
@@ -822,24 +824,24 @@ final class EPUBMediaOverlayPlaybackController:
         stopSpeech()
         player.replaceCurrentItem(with: nil)
         self.book = book
+        self.currentArchive = currentArchive
         items = book.mediaOverlayItems
         steps = EPUBReadAloudSequence.steps(
             for: book
         )
         rebuildTimeline()
-        let languageSample =
-            (
-                [book.title]
-                + steps.map(\.text)
-            )
-            .joined(separator: " ")
-            .prefix(2_000)
+        var languageSample = String(book.title.prefix(2_000))
+        for step in steps {
+            let remaining = 2_000 - languageSample.count
+            guard remaining > 0 else { break }
+            languageSample.append(" ")
+            languageSample.append(contentsOf: step.text.prefix(remaining - 1))
+        }
         speechLanguage =
             EPUBReadAloudLanguageResolver
             .language(
                 declared: book.language,
-                sample:
-                    String(languageSample)
+                sample: languageSample
             )
         currentItemIndex =
             EPUBReadAloudSequence.stepIndex(
@@ -1461,7 +1463,7 @@ final class EPUBMediaOverlayPlaybackController:
             }
             do {
                 let url = try await resourceStore
-                    .audioURL(for: audioPath)
+                    .audioURL(for: audioPath, openedArchive: self.currentArchive())
                 guard !Task.isCancelled,
                       generation
                         == self.loadGeneration else {

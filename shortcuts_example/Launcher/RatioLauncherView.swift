@@ -22,6 +22,20 @@ private struct RatioAppLink: Identifiable, Codable {
     var iconData: Data?
 }
 
+// AppStorage can be read many times per tile. Decode only when its bytes change.
+private final class LauncherStoredList<Element: Decodable> {
+    private var data: Data?
+    private var items: [Element]?
+
+    func read(_ current: Data) -> [Element]? {
+        if data != current {
+            items = current.isEmpty ? nil : try? JSONDecoder().decode([Element].self, from: current)
+            data = current
+        }
+        return items
+    }
+}
+
 private struct RatioEntry: Identifiable {
     var id: String
     var name: String
@@ -70,6 +84,11 @@ struct RatioLauncherView: View {
     @AppStorage("ratio.home.searchRows.v1") private var searchRows = 1
     @State private var appIconSelection: PhotosPickerItem?
     @State private var appIconData: Data?
+    @State private var originalIcons: NSCache<NSData, UIImage> = {
+        let cache = NSCache<NSData, UIImage>()
+        cache.countLimit = 24
+        return cache
+    }()
     @State private var tonedIcons: [Data: UIImage] = [:]
     @State private var page = "home"
     @State private var editingWidget: String?
@@ -137,7 +156,10 @@ struct RatioLauncherView: View {
         }
     }
 
-    private var apps: [RatioAppLink] { (try? JSONDecoder().decode([RatioAppLink].self, from: appsData)) ?? [] }
+    @State private var appList = LauncherStoredList<RatioAppLink>()
+    @State private var widgetList = LauncherStoredList<RatioHomeItem>()
+    @State private var previousWidgetList = LauncherStoredList<RatioHomeItem>()
+    private var apps: [RatioAppLink] { appList.read(appsData) ?? [] }
     private var favorites: [String] { favoritesRaw.split(separator: ",").map(String.init) }
     private var categoryWidgets: [RatioMediaKind] {
         var seen: Set<RatioMediaKind> = []
@@ -170,8 +192,8 @@ struct RatioLauncherView: View {
         ] + apps.map { RatioEntry(id: $0.id, name: $0.name, icon: "app", address: $0.address) }
     }
     private var widgets: [RatioHomeItem] {
-        if let stored = try? JSONDecoder().decode([RatioHomeItem].self, from: widgetsData) { return stored.map(\.normalized) }
-        if let old = try? JSONDecoder().decode([RatioHomeItem].self, from: oldWidgetsData) {
+        if let stored = widgetList.read(widgetsData) { return stored.map(\.normalized) }
+        if let old = previousWidgetList.read(oldWidgetsData) {
             return [defaultSearchWidget] + old.map(\.normalized)
         }
         let ids = favorites.filter { !["documents", "scan"].contains($0) }
@@ -324,7 +346,12 @@ struct RatioLauncherView: View {
         }
         .onChange(of: hasNewsWidget) { _, enabled in LauncherNewsRefresh.setEnabled(enabled) }
         .onChange(of: widgetsData) { _, _ in if !widgets.contains(where: \.isBrowser) { browserWidgetSession.shutdown() } }
-        .onDisappear { router.launcherIsVisible = false; if !browserWidgetSession.expanded { browserWidgetSession.shutdown() }; youTubeWidgetSession.shutdown(); mailWidgetSession.shutdown() }
+        .onDisappear {
+            router.launcherIsVisible = false
+            if !browserWidgetSession.expanded { browserWidgetSession.shutdown() }
+            if !youTubeWidgetSession.expanded { youTubeWidgetSession.shutdown() }
+            mailWidgetSession.shutdown()
+        }
         .onChange(of: scenePhase) { _, phase in if phase != .active { browserWidgetSession.pause(); youTubeWidgetSession.pause(); mailWidgetSession.pause() } }
         .onChange(of: widgetsData) { _, _ in
             if !widgets.contains(where: \.isYouTube) { youTubeWidgetSession.shutdown() }
@@ -340,14 +367,27 @@ struct RatioLauncherView: View {
             }
         }
         .task(id: appsData) {
-            var images = Set(apps.compactMap(\.iconData))
-            if let data = Self.bundledAppIconData { images.insert(data) }
-            tonedIcons = tonedIcons.filter { images.contains($0.key) }
-            for data in images where tonedIcons[data] == nil {
+            // Prioritize shortcuts on the home screen when many links are registered.
+            let homeIDs = Set(widgets.map(\.id))
+            let homeIcons = apps.filter { homeIDs.contains($0.id) }.compactMap(\.iconData)
+            var seen = Set<Data>()
+            let ordered = ([Self.bundledAppIconData].compactMap { $0 } + homeIcons + apps.compactMap(\.iconData))
+                .filter { seen.insert($0).inserted }
+            if tonedIcons.keys.contains(where: { !seen.contains($0) }) {
+                tonedIcons = tonedIcons.filter { seen.contains($0.key) }
+            }
+            let pending = ordered.filter { tonedIcons[$0] == nil }
+            for start in stride(from: 0, to: pending.count, by: 4) {
                 guard !Task.isCancelled else { return }
-                let image = await Task.detached(priority: .utility) { RatioIconTone.image(data) }.value
+                let batch = pending[start..<min(start + 4, pending.count)]
+                let images = await Task.detached(priority: .utility) {
+                    var result: [Data: UIImage] = [:]
+                    for data in batch { result[data] = RatioIconTone.image(data) }
+                    return result
+                }.value
                 guard !Task.isCancelled else { return }
-                tonedIcons[data] = image
+                tonedIcons.merge(images) { _, new in new }
+                for data in images.keys { originalIcons.removeObject(forKey: data as NSData) }
             }
         }
         .onChange(of: query) { _, _ in
@@ -590,11 +630,12 @@ struct RatioLauncherView: View {
         }
     }
 
-    private var registeredAppIcons: [String: UIImage] {
-        guard showIcons else { return [:] }
+    private func registeredAppIcons(for entries: [RatioEntry]) -> [String: UIImage] {
+        guard showIcons, !featuresSelected else { return [:] }
+        let ids = Set(entries.map(\.id))
         var icons: [String: UIImage] = [:]
-        if categoryStyle { icons[rivoApp.id] = UIImage(named: "LaunchLogo") }
-        for app in apps {
+        if ids.contains(rivoApp.id) { icons[rivoApp.id] = UIImage(named: "LaunchLogo") }
+        for app in apps where ids.contains(app.id) {
             if let image = appIcon(app.iconData) { icons[app.id] = image }
         }
         return icons
@@ -782,7 +823,7 @@ struct RatioLauncherView: View {
             if categoryStyle {
                 VisionCraftHomeActionList(items: shown.map { entry in
                     VisionCraftActionItem(id: entry.id, icon: entry.icon, title: entry.name, description: "") { open(entry) }
-                }, appIcons: registeredAppIcons, showsIcons: showIcons, titleSize: CGFloat(textSize))
+                }, appIcons: registeredAppIcons(for: shown), showsIcons: showIcons, titleSize: CGFloat(textSize))
             } else {
                 ForEach(shown) { entry in entryButton(entry) }
             }
@@ -1325,7 +1366,12 @@ struct RatioLauncherView: View {
     }
     private func appIcon(_ data: Data?) -> UIImage? {
         guard let data else { return nil }
-        return tonedIcons[data] ?? UIImage(data: data)
+        if let image = tonedIcons[data] { return image }
+        let key = data as NSData
+        if let image = originalIcons.object(forKey: key) { return image }
+        guard let image = UIImage(data: data) else { return nil }
+        originalIcons.setObject(image, forKey: key)
+        return image
     }
     private func tallShortcutContent(_ widget: RatioHomeItem, entry: RatioEntry?,
                                      colors: (fill: Color, ink: Color), width: CGFloat, height: CGFloat? = nil) -> some View {

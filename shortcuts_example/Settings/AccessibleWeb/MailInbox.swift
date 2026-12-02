@@ -99,7 +99,8 @@ enum MailInboxResult: Sendable {
 
 @MainActor
 enum MailInboxReader {
-    static func read(_ account: MailAccount, folder: MailFolder, after: String? = nil) async -> MailInboxResult {
+    static func read(_ account: MailAccount, folder: MailFolder, after: String? = nil,
+                     retainFolder: (@MainActor (WKWebView) -> Bool)? = nil) async -> MailInboxResult {
         let identifier = account.storeIdentifier
         let logout = MailWebLogout.shared
         guard account.supports(folder), logout.storeInProgress != identifier else { return .unavailable }
@@ -114,12 +115,28 @@ enum MailInboxReader {
         configuration.defaultWebpagePreferences.preferredContentMode = gmail ? .desktop : .mobile
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: gmail ? 1200 : 450, height: gmail ? 1600 : 800), configuration: configuration)
-        defer { view.stopLoading() }
+        var retained = false
+        let world = WKContentWorld.world(name: "RivoMailInbox")
+        let reader = "__rivoInbox" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        defer {
+            if retained { view.evaluateJavaScript("delete window.\(reader)", in: nil, in: world) { _ in } }
+            else { view.stopLoading() }
+        }
         view.load(URLRequest(url: home))
         let snapshot = gmail ? gmailSnapshot : naverSnapshot
         let expectedFolder = jsonLiteral(gmail ? (folder.gmailRoute ?? "") : folder.rawValue)
         let address = jsonLiteral(account.address)
         let anchor = jsonLiteral(after ?? "")
+        let installReader = """
+            const RIVO_FOLDER = \(expectedFolder);
+            const RIVO_ADDRESS = \(address);
+            const RIVO_ANCHOR = \(anchor);
+            window.\(reader) = (RIVO_WAITING,RIVO_REACHED,RIVO_SETTLED) => {
+              \(pagination)
+              return (\(snapshot));
+            };
+            """
+        var firstSample = true
         var waiting = ""
         var reached = false
         var advancedAt = 0
@@ -131,19 +148,21 @@ enum MailInboxReader {
             let expectedHost = gmail ? host == "mail.google.com" : account.provider.nativeInboxHosts.contains(host)
             guard expectedHost, gmail || !view.isLoading else { continue }
             // The Gmail snapshot verifies the account, folder and rows. Other resources can still be loading.
-            let script = """
-            (() => {
-              const RIVO_FOLDER = \(expectedFolder);
-              const RIVO_ADDRESS = \(address);
-              const RIVO_ANCHOR = \(anchor);
-              const RIVO_WAITING = \(jsonLiteral(waiting));
-              const RIVO_REACHED = \(reached);
-              const RIVO_SETTLED = \(poll - advancedAt >= 9);
-              \(pagination)
-              return (\(snapshot));
-            })()
-            """
-            guard let raw = (try? await view.evaluateJavaScript(script)) as? String,
+            func sample(install: Bool) async -> String? {
+                let setup = install ? installReader : ""
+                let origin = jsonLiteral("https://" + host)
+                let script = """
+                    if(window!==window.top || location.origin!==\(origin))return null;
+                    \(setup)
+                    return typeof window.\(reader)==='function' ? window.\(reader)(waiting,reached,settled) : 'reader-missing';
+                    """
+                let args: [String: Any] = ["waiting": waiting, "reached": reached, "settled": poll - advancedAt >= 9]
+                return try? await view.callAsyncJavaScript(script, arguments: args, in: nil, contentWorld: world) as? String
+            }
+            var sampleResult = await sample(install: firstSample)
+            firstSample = false
+            if sampleResult == "reader-missing", view.url == url { sampleResult = await sample(install: true) }
+            guard let raw = sampleResult,
                   let payload = try? JSONDecoder().decode(Payload.self, from: Data(raw.utf8)) else { continue }
             // Advancing the provider can synchronously change its URL. Only snapshots must match the sampled URL.
             if after != nil, let marker = payload.waiting {
@@ -155,6 +174,7 @@ enum MailInboxReader {
             guard view.url == url, let result = decode(payload, account: account, folder: folder) else { continue }
             guard !Task.isCancelled, logout.storeInProgress != identifier, logout.version(identifier) == version else { return .unavailable }
             if gmail { GoogleWebSession.shared.update(youtube: false, value: true) }
+            if !gmail { retained = retainFolder?(view) ?? false }
             return result
         }
         return .unavailable

@@ -27,6 +27,7 @@ enum EasyAIPlatform: String, CaseIterable, Identifiable {
 struct EasyAIBrowserView: View {
     @ObservedObject var browser: AccessibleWebBrowserModel
     @State private var revealedView: ObjectIdentifier?
+    @State private var sharedChatView: ObjectIdentifier?
     let onClose: () -> Void
     private var theme: RatioExperience { AccessibleWebTheme.colors }
 
@@ -62,10 +63,30 @@ struct EasyAIBrowserView: View {
             guard browser.aiPlatform != nil, revealedView != ObjectIdentifier(view) else { return }
             let deadline = ContinuousClock.now + .seconds(8)
             while !Task.isCancelled && browser.errorMessage == nil && ContinuousClock.now < deadline {
-                if await browser.aiInitialPageReady(in: view) { break }
+                if await browser.aiInitialPageReady(in: view) {
+                    if browser.showsAIPlatformSwitch, await browser.aiSharedChatReady(in: view) {
+                        sharedChatView = ObjectIdentifier(view)
+                    }
+                    break
+                }
                 try? await Task.sleep(for: .milliseconds(100))
             }
             if !Task.isCancelled { revealedView = ObjectIdentifier(view) }
+        }
+        .task(id: [browser.currentAddress, String(browser.hasPopup)]) {
+            let view = browser.webView
+            guard browser.showsAIPlatformSwitch else {
+                sharedChatView = nil
+                return
+            }
+            let deadline = ContinuousClock.now + .seconds(8)
+            while !Task.isCancelled && view === browser.webView && ContinuousClock.now < deadline {
+                let ready = await browser.aiSharedChatReady(in: view)
+                guard !Task.isCancelled else { break }
+                sharedChatView = ready ? ObjectIdentifier(view) : nil
+                if ready { break }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
         }
         .statusBarHidden()
         .visionCraftHandlesBackNavigation()
@@ -74,6 +95,12 @@ struct EasyAIBrowserView: View {
 
     private var webContent: some View {
         VStack(spacing: 0) {
+            if !preparing, browser.showsAIPlatformSwitch, sharedChatView != ObjectIdentifier(browser.webView) {
+                Button(AppLocalization.string("다른 AI 플랫폼 이동"), action: browser.showAIHome)
+                    .visionCraftAndroidText(20)
+                    .foregroundStyle(theme.text)
+                    .padding(12)
+            }
             if let message = browser.errorMessage {
                 Text(message).visionCraftAndroidText(18).foregroundStyle(theme.text).padding(20)
             }
@@ -108,15 +135,8 @@ private struct EasyAIHomeView: View {
     var body: some View {
         GeometryReader { viewport in
             ScrollView {
-                VStack(spacing: 24) {
-                    Text(AppLocalization.string("사용할 AI를 선택하세요."))
-                        .visionCraftAndroidText(26, weight: .medium, relativeTo: .title2)
-                        .foregroundStyle(text)
-                        .multilineTextAlignment(.center)
-                        .accessibilityAddTraits(.isHeader)
-                    VStack(spacing: 12) {
-                        ForEach(EasyAIPlatform.allCases, content: platformCard)
-                    }
+                VStack(spacing: 12) {
+                    ForEach(EasyAIPlatform.allCases, content: platformCard)
                 }
                 .frame(maxWidth: 520)
                 .padding(24)

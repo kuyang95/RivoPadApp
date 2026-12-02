@@ -268,6 +268,88 @@ enum EasyMailPage {
     return query.get('ui') === '2' && query.get('view') === 'pt' && query.get('search') === 'all' &&
       /^[\da-f]{10,32}$/i.test(query.get('th') || '');
   })();
+  const gmailDetail = 'html[data-rivo-easy-mail][data-rivo-gmail-reader]';
+  const gmailStyle = gmailReader && theme ? `
+    ${gmailDetail} body {
+      margin:0!important;
+    }
+    ${gmailDetail} body > .bodycontainer {
+      box-sizing:border-box;
+      width:min(100%,760px)!important;
+      margin-inline:auto!important;
+      padding:16px clamp(14px,5%,24px) 24px!important;
+    }
+    ${gmailDetail} .bodycontainer > table:first-child:has(img.logo),
+    ${gmailDetail} .bodycontainer > table:first-child:has(img.logo) + hr,
+    ${gmailDetail} .maincontent > table:first-child + hr,
+    ${gmailDetail} [data-rivo-gmail-single-count] {
+      display:none!important;
+    }
+    ${gmailDetail} [data-rivo-gmail-title] {
+      display:block;
+      padding-bottom:12px;
+      font-size:24px!important;
+      font-weight:700!important;
+      line-height:1.38!important;
+      overflow-wrap:anywhere;
+    }
+    ${gmailDetail} .maincontent > table.message > tbody > tr > td {
+      vertical-align:top;
+    }
+    ${gmailDetail} .maincontent > table.message > tbody > tr:first-child > td > font {
+      font-size:16px!important;
+      line-height:1.45!important;
+      overflow-wrap:anywhere;
+    }
+    ${gmailDetail} .maincontent > table.message > tbody > tr > td > .recipient,
+    ${gmailDetail} [data-rivo-gmail-date] > td > font {
+      font-size:14px!important;
+      line-height:1.5!important;
+      overflow-wrap:anywhere;
+    }
+    ${gmailDetail} [data-rivo-gmail-date] > td {
+      padding:8px 0 12px!important;
+      text-align:start!important;
+    }
+    ${gmailDetail} .maincontent > table.message > tbody > tr > td > table[cellpadding="12"] {
+      border-top:1px solid color-mix(in srgb,${theme.text} 30%,transparent);
+    }
+    ${gmailDetail} .maincontent > table.message > tbody > tr > td > table[cellpadding="12"] > tbody > tr > td {
+      padding:16px 0!important;
+    }
+  ` : '';
+  const prepareGmailReader = () => {
+    const content = document.querySelector('body > .bodycontainer > .maincontent');
+    const title = content?.querySelector(':scope > table:first-child > tbody > tr > td > font:first-child > b');
+    const messages = content ? [...content.querySelectorAll(':scope > table.message')] : [];
+    if (!title || !messages.length) return;
+    document.documentElement.setAttribute('data-rivo-gmail-reader', '');
+    content.setAttribute('role', 'main');
+    title.closest('table').setAttribute('role', 'presentation');
+    title.setAttribute('data-rivo-gmail-title', '');
+    title.setAttribute('role', 'heading');
+    title.setAttribute('aria-level', '1');
+    const lineBreak = title.parentElement.nextElementSibling;
+    const count = lineBreak?.nextElementSibling;
+    if (messages.length === 1 && lineBreak?.matches('br') && count?.matches('font')) {
+      lineBreak.setAttribute('data-rivo-gmail-single-count', '');
+      count.setAttribute('data-rivo-gmail-single-count', '');
+    }
+    for (const message of messages) {
+      const fromRow = message.tBodies[0]?.rows[0];
+      const [sender, date] = fromRow?.cells || [];
+      if (!sender?.querySelector('font > b') || !date?.matches('td[align="right"]')) continue;
+      const nextRow = fromRow.nextElementSibling;
+      const metadataEnd = nextRow?.querySelector('td > .recipient') ? nextRow : fromRow;
+      const dateRow = document.createElement('tr');
+      dateRow.setAttribute('data-rivo-gmail-date', '');
+      sender.colSpan = 2;
+      date.colSpan = 2;
+      dateRow.append(date);
+      metadataEnd.after(dateRow);
+      message.setAttribute('role', 'presentation');
+    }
+  };
   const opensReader = !!theme && (naverReader || gmailReader);
   const preparingReader = 'data-rivo-mail-reader-preparing';
   let readerDeadline;
@@ -367,9 +449,7 @@ enum EasyMailPage {
     toggle.setAttribute('aria-haspopup', 'dialog');
     const state = {page, group, bookmark, toggle, address:location.href, ticket:null};
     toggle.addEventListener('click', event => {
-      if (!event.isTrusted || readActions !== state) return;
-      state.ticket = crypto.randomUUID();
-      location.href = 'rivo-browser://mail-actions';
+      if (readActions === state) window.__rivoMailActions?.open(event);
     });
     info.append(toggle);
     page.setAttribute('data-rivo-mail-actions', '');
@@ -384,6 +464,17 @@ enum EasyMailPage {
       return Object.hasOwn(selectors, id) ? state.group.querySelector(selectors[id]) : null;
     };
     window.__rivoMailActions = {
+      available() {
+        syncReadActions();
+        return !!readActions;
+      },
+      open(event) {
+        if (!event?.isTrusted) return;
+        syncReadActions();
+        if (!readActions || readActions.address !== location.href) return;
+        readActions.ticket = crypto.randomUUID();
+        location.href = 'rivo-browser://mail-actions';
+      },
       snapshot() {
         syncReadActions();
         const state = readActions;
@@ -401,7 +492,9 @@ enum EasyMailPage {
         state.ticket = null;
         const button = actionButton(state, id);
         // Return keyboard focus to the trigger before the provider opens its own UI.
-        state.toggle.focus({preventScroll:true});
+        const local = window.__rivoMailView;
+        if (button && !button.disabled && local?.ready()) local.revealOriginal();
+        if (!local?.ready()) state.toggle.focus({preventScroll:true});
         if (button && !button.disabled) button.click();
       }
     };
@@ -437,6 +530,7 @@ enum EasyMailPage {
       @media(prefers-reduced-motion:reduce) { html[data-rivo-easy-mail] * { scroll-behavior:auto!important; animation-duration:.01ms!important; transition-duration:.01ms!important; } }
       ${inboxStyle}
       ${detailStyle}
+      ${gmailStyle}
       ${opensReader ? `
         html[data-rivo-easy-mail][${preparingReader}] { background:${theme.bg}!important; }
         html[data-rivo-easy-mail][data-rivo-launcher-widget][${preparingReader}] { background:transparent!important; }
@@ -447,9 +541,15 @@ enum EasyMailPage {
       ` : ''}
     `;
     (document.head || document.documentElement).append(style);
-    if (gmailReader && document.documentElement.hasAttribute(preparingReader)) {
+    if (gmailReader && theme) {
+      const syncGmailReader = () => {
+        prepareGmailReader();
+        showStyledReader();
+      };
       // Gmail's read-only route delivers the message in the document itself.
-      document.addEventListener('DOMContentLoaded', () => requestAnimationFrame(showStyledReader), {once:true});
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => requestAnimationFrame(syncGmailReader), {once:true});
+      } else syncGmailReader();
     }
     if (naverInbox && theme) {
       const syncReader = () => {
@@ -463,6 +563,7 @@ enum EasyMailPage {
       };
       let frame;
       new MutationObserver(records => {
+        if(window.__rivoMailView?.ready())return;
         const preparing = document.documentElement.hasAttribute(preparingReader);
         if (frame || !records.some(record => preparing || record.type === 'childList' ||
           record.target === document.documentElement || record.target === document.body || record.target.matches('.mail_view_contents_inner :is(p,table,td,div)'))) return;
@@ -473,6 +574,7 @@ enum EasyMailPage {
       }).observe(document.documentElement, {childList:true,subtree:true,attributes:true,
         attributeFilter:opensReader ? ['style','bgcolor','class'] : ['style','bgcolor']});
       syncReader();
+      document.addEventListener('rivo-service-original',syncReader);
       window.addEventListener('resize', () => { syncReadActions(); syncMailLayoutSurfaces(); });
     }
   };

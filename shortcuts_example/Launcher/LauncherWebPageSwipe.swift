@@ -5,6 +5,7 @@ import WebKit
 @MainActor
 final class LauncherWebPageSwipe: NSObject, UIGestureRecognizerDelegate {
     private weak var webView: WKWebView?
+    private let canStart: () -> Bool
     private let turn: (Int) -> Void
     private let drag: (CGFloat) -> Void
     private let end: (Bool) -> Bool
@@ -13,9 +14,10 @@ final class LauncherWebPageSwipe: NSObject, UIGestureRecognizerDelegate {
     private(set) var eligible = false
     let pan = UIPanGestureRecognizer()
 
-    init(webView: WKWebView, drag: @escaping (CGFloat) -> Void = { _ in },
+    init(webView: WKWebView, canStart: @escaping () -> Bool = { true }, drag: @escaping (CGFloat) -> Void = { _ in },
          end: @escaping (Bool) -> Bool = { _ in false }, turn: @escaping (Int) -> Void) {
         self.webView = webView
+        self.canStart = canStart
         self.turn = turn; self.drag = drag; self.end = end
         super.init()
         pan.name = "rivo-launcher-page-swipe"
@@ -42,7 +44,7 @@ final class LauncherWebPageSwipe: NSObject, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard let webView else { return false }
+        guard let webView, canStart() else { return false }
         prepare(at: touch.location(in: webView))
         return true
     }

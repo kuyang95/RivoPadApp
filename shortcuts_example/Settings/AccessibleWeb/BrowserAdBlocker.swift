@@ -40,7 +40,7 @@ enum BrowserAdBlocker {
   if(matches(location.hostname,rules.exemptHosts))return;
   const selector=rules.selectors.join(',');
   let enabled=false,style=null,observer=null,scheduled=false;
-  const roots=new Set(),hidden=new Map();
+  const roots=new Set(),changed=new Set(),hidden=new Map();
   const blockedURL=value=>{
     try {
       const url=new URL(value,location.href);
@@ -71,18 +71,26 @@ enum BrowserAdBlocker {
     update(root);
     root.querySelectorAll(selector+',iframe[src],[data-rivo-ad-blocked]').forEach(update);
   };
-  const schedule=root=>{
+  const schedule=(root,subtree=true)=>{
     if(!enabled)return;
-    roots.add(root);
-    if(roots.size>64){roots.clear();roots.add(document.documentElement);}
+    if (root && !roots.has(document.documentElement)) {
+      if (subtree) roots.add(root); else changed.add(root);
+      if (roots.size > 64) { roots.clear(); roots.add(document.documentElement); }
+    }
     if(scheduled)return;scheduled=true;
     requestAnimationFrame(()=>{
       scheduled=false;
       if(enabled){
         for(const node of hidden.keys())if(!node.isConnected)restore(node);
-        for(const node of roots)if(node?.isConnected)scan(node);
+        // Attribute selectors depend on the changed element. Only inserted subtrees need a scan.
+        const covered = node => {
+          for (let parent=node; parent; parent=parent.parentElement) if (roots.has(parent)) return true;
+          return false;
+        };
+        for (const node of roots) if (node.isConnected && !covered(node.parentElement)) scan(node);
+        for (const node of changed) if (node.isConnected && !covered(node)) update(node);
       }
-      roots.clear();
+      roots.clear();changed.clear();
     });
   };
   const set=value=>{
@@ -91,17 +99,17 @@ enum BrowserAdBlocker {
     if(!style){style=document.createElement('style');style.setAttribute('data-rivo-ad-style','');}
     if(!style.isConnected)document.documentElement.appendChild(style);
     style.textContent=enabled?selector+',[data-rivo-ad-blocked]{display:none!important;}':'';
-    observer?.disconnect();roots.clear();
+    observer?.disconnect();roots.clear();changed.clear();
     if(!enabled){for(const node of hidden.keys())restore(node);return;}
     scan(document.documentElement);
     observer=new MutationObserver(records=>{
       for(const record of records){
-        if(record.type==='attributes')schedule(record.target);
+        if(record.type==='attributes')schedule(record.target,false);
         else {for(const node of record.addedNodes)if(node.nodeType===1)schedule(node);if(record.removedNodes.length)schedule(null);}
       }
     });
     observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,
-      attributeFilter:['src','class','id','aria-label','data-ad-slot','data-ad-client','data-google-query-id','data-ad-unit','data-ad-unit-id','data-ad-placement','data-ad-format']});
+      attributeFilter:['src','class','id','aria-label','data-ad-slot','data-ad-client','data-google-query-id','data-text-ad','data-ad-unit','data-ad-unit-id','data-ad-placement','data-ad-format']});
   };
   window.__rivoAdBlock={set};set(window.__rivoAdBlockingEnabled!==false);
 })();

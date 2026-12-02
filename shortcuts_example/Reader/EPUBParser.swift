@@ -168,7 +168,10 @@ nonisolated enum EPUBBookParser {
     }
 
     static func parse(data: Data) throws -> EPUBBook {
-        let archive = try EPUBArchive(data: data)
+        try parse(archive: EPUBArchive(data: data))
+    }
+
+    static func parse(archive: EPUBArchive) throws -> EPUBBook {
         guard archive.contains("META-INF/container.xml") else {
             throw EPUBParserError.containerMissing
         }

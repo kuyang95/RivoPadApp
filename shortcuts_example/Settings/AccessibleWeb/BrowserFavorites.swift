@@ -8,7 +8,15 @@ struct BrowserFavorite: Codable {
 @MainActor
 enum BrowserFavorites {
     static var items: [BrowserFavorite] { UserDefaults.standard.data(forKey: "browser.favorites.v1").flatMap { try? JSONDecoder().decode([BrowserFavorite].self, from: $0) } ?? [] }
-    static var json: String { (try? JSONEncoder().encode(items)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]" }
+    private static var encoded: (data: Data, json: String)?
+    static var json: String {
+        guard let data = UserDefaults.standard.data(forKey: "browser.favorites.v1") else { encoded = nil; return "[]" }
+        if let encoded, encoded.data == data { return encoded.json }
+        let items = (try? JSONDecoder().decode([BrowserFavorite].self, from: data)) ?? []
+        let json = (try? JSONEncoder().encode(items)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+        encoded = (data, json)
+        return json
+    }
     private static func normalized(_ address: String) -> String {
         guard var parts = URLComponents(string: address) else { return address }
         if parts.path.isEmpty { parts.path = "/" }

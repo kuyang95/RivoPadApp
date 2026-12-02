@@ -52,7 +52,7 @@ struct AccessibleWebBrowserView: View {
     private var webBody: some View {
         let preparingYouTube = embedded && browser.easyYouTube && !browser.youtubeReady && !browser.youtubePlaybackLoading
         let preparingArticle = browser.newsArticle && browser.newsAwaitingDocument && browser.errorMessage == nil
-        let webAvailable = contentActive && !preparingYouTube && !preparingArticle
+        let webAvailable = contentActive && !browser.localHomeVisible && !preparingYouTube && !preparingArticle
         return VStack(spacing: 0) {
             if !browser.easyYouTube && !isBrowserHome && !browser.newsArticle {
             HStack(spacing: 0) {
@@ -92,32 +92,33 @@ struct AccessibleWebBrowserView: View {
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(addressFocused ? chromeAccent : chromeBorder, lineWidth: addressFocused ? 2 : 1))
                         .accessibilityLabel("검색 또는 주소")
                 }
-                VisionCraftIconButton(
-                    systemImage: browser.appearanceEnabled ? "circle.lefthalf.filled" : "circle",
-                    label: "색상 통일", tint: chromeAccent
-                ) {
-                    browser.appearanceEnabled.toggle()
-                    browser.applyAppearance()
-                }
-                .accessibilityValue(browser.appearanceEnabled ? "켬" : "끔, 원본 보기")
-                .accessibilityHint("페이지 배치와 입력값을 유지하면서 웹 색상 통일을 켜거나 끕니다.")
-
-                Menu {
-                    ForEach(AccessibleWebPalette.allCases) { palette in
-                        Button {
-                            browser.palette = palette
-                            browser.appearanceEnabled = true
-                            browser.applyAppearance()
-                        } label: {
-                            if palette == browser.palette {
-                                Label(palette.title, systemImage: "checkmark")
-                            } else { Text(palette.title) }
-                        }
+                if !browser.showsSiteView {
+                    VisionCraftIconButton(
+                        systemImage: browser.appearanceEnabled ? "circle.lefthalf.filled" : "circle",
+                        label: "색상 통일", tint: chromeAccent
+                    ) {
+                        browser.appearanceEnabled.toggle()
+                        browser.applyAppearance()
                     }
-                } label: { toolbarImage(paletteIcon) }
-                .accessibilityLabel("웹 색 조합")
-                .accessibilityValue(browser.palette.title)
+                    .accessibilityValue(browser.appearanceEnabled ? "켬" : "끔, 원본 보기")
+                    .accessibilityHint("페이지 배치와 입력값을 유지하면서 웹 색상 통일을 켜거나 끕니다.")
 
+                    Menu {
+                        ForEach(AccessibleWebPalette.allCases) { palette in
+                            Button {
+                                browser.palette = palette
+                                browser.appearanceEnabled = true
+                                browser.applyAppearance()
+                            } label: {
+                                if palette == browser.palette {
+                                    Label(palette.title, systemImage: "checkmark")
+                                } else { Text(palette.title) }
+                            }
+                        }
+                    } label: { toolbarImage(paletteIcon) }
+                    .accessibilityLabel("웹 색 조합")
+                    .accessibilityValue(browser.palette.title)
+                }
                 Menu {
                     if !browser.aiWeb {
                         Button { browser.navigate("https://www.google.com") } label: { Label("브라우저 홈", systemImage: "house") }
@@ -135,7 +136,7 @@ struct AccessibleWebBrowserView: View {
                         Button { browser.changeZoom(increase: true) } label: { Label("페이지 확대", systemImage: "plus.magnifyingglass") }
                             .disabled(browser.zoomPercent >= 300)
                         Button("페이지 확대 100%") { browser.setZoom(100) }
-                        Button("기기 글자 크기에 맞춤 (\(browser.defaultZoomPercent)%)") { browser.resetZoom() }
+                        Button("기본 배율 (\(browser.defaultZoomPercent)%)") { browser.resetZoom() }
                     }
                     Button { browser.goBack() } label: { Label("이전 웹페이지", systemImage: "chevron.left") }
                         .disabled(!browser.canGoBack)
@@ -179,7 +180,7 @@ struct AccessibleWebBrowserView: View {
 
             AccessibleWebSurface(webView: browser.webView, interactionAvailable: webAvailable)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .opacity(preparingYouTube ? 0 : 1)
+                .opacity(preparingYouTube || browser.localHomeVisible ? 0 : 1)
                 .allowsHitTesting(webAvailable)
                 .accessibilityHidden(!webAvailable)
                 .overlay(alignment: .top) {
@@ -194,6 +195,11 @@ struct AccessibleWebBrowserView: View {
                     }
                 }
                 .overlay {
+                    if browser.localHomeVisible, let home = browser.localHomeView, !preparingYouTube {
+                        AccessibleWebSurface(webView: home, interactionAvailable: contentActive)
+                            .accessibilityHidden(!contentActive)
+                            .onAppear { browser.restoreHomeFocus() }
+                    }
                     if preparingYouTube && browser.errorMessage == nil {
                         EasyYouTubeCheckingAccountView()
                     }
@@ -232,9 +238,9 @@ struct AccessibleWebBrowserView: View {
         .toolbar(.hidden, for: .navigationBar)
         .statusBarHidden(!embedded)
         .persistentSystemOverlays(embedded ? .automatic : .hidden)
-        .ignoresSafeArea(.container, edges: embedded ? [] : .bottom)
+        .ignoresSafeArea(.container, edges: browser.showingShorts ? .all : embedded ? [] : .bottom)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if !embedded && (browser.newsArticle || browser.easyYouTube || isBrowserHome) {
+            if !embedded && !browser.showingShorts && (browser.newsArticle || browser.easyYouTube || isBrowserHome) {
                 VisionCraftBackButton(tint: chromeAccent) {
                     if browser.newsArticle || browser.easyYouTube {
                         browser.handleBack(onExhausted: close)
@@ -246,6 +252,12 @@ struct AccessibleWebBrowserView: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(chromeBackground)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if !embedded && browser.showingShorts {
+                VisionCraftBackButton(style: .overlay) { browser.handleBack(onExhausted: close) }
+                    .padding(8)
             }
         }
         .visionCraftHandlesBackNavigation()
