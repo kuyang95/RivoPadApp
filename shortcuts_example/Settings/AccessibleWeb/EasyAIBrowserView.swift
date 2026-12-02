@@ -97,7 +97,7 @@ private struct NativeAIChat: View {
     @Environment(\.scenePhase) private var phase
     @State private var state: ChatSnapshot?
     @State private var draft = ""
-    @State private var draftsByPath: [String: String] = [:]
+    @State private var draftsByPath: [String: (text: String, uncertain: String?)] = [:]
     @State private var draftPath: String?
     @State private var submitted = ""
     @State private var ticket = ""
@@ -238,10 +238,11 @@ private struct NativeAIChat: View {
                     if let previous = state, next.doc != previous.doc || next.path != previous.path { panel = nil }
                     if panel?.id == "logout", !next.actions.contains(where: { $0.id == "logout" }) { panel = nil }
                     if let previous = draftPath, previous != next.path, ticket.isEmpty {
-                        draftsByPath[previous] = draft.isEmpty ? nil : draft
-                        draft = draftsByPath.removeValue(forKey: next.path) ?? ""
-                        uncertainDraft = nil
-                        notice = ""
+                        draftsByPath[previous] = draft.isEmpty ? nil : (draft, uncertainDraft)
+                        let restored = draftsByPath.removeValue(forKey: next.path)
+                        draft = restored?.text ?? ""
+                        uncertainDraft = restored?.uncertain
+                        notice = uncertainDraft == draft ? "전송 여부를 확인할 수 없습니다. 대화를 확인해 주세요." : ""
                     }
                     draftPath = next.path
                     state = next
@@ -274,6 +275,7 @@ private struct NativeAIChat: View {
         }.disabled(!ticket.isEmpty)
         ForEach(state?.controls.filter { $0.id != "mode" && ($0.id != "voice" || draft.isEmpty) } ?? []) { action in
             icon(action.id == "attach" ? "plus" : action.id == "endVoice" ? "phone.down.fill" : "waveform", action.label) { select(action) }
+                .disabled(!ticket.isEmpty && action.id != "endVoice")
         }
         if state?.stopping == true {
             icon("stop.fill", tr("답변 중지")) { run("stop") }
