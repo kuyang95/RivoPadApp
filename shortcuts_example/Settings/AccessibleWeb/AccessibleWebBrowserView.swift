@@ -14,7 +14,7 @@ struct AccessibleWebBrowserView: View {
     @State private var ownsRecording = false
     @State private var speechTask: Task<Void, Never>?
     private var initialAIDraft = ""
-    private var reviewAIReply: ((String) -> Void)?
+    private var reviewAIReply: AIReplyReview?
     private var embedded = false
     private var contentActive = true
     private var ownsSession = true
@@ -23,7 +23,7 @@ struct AccessibleWebBrowserView: View {
     private var onClose: (() -> Void)?
 
     init(initialQuery: String? = nil, easyYouTube: Bool = false, newsArticle: Bool = false, easyMail: Bool = false, aiWeb: Bool = false, initialAIPlatform: EasyAIPlatform? = nil,
-         initialAIDraft: String = "", reviewAIReply: ((String) -> Void)? = nil) {
+         initialAIDraft: String = "", reviewAIReply: AIReplyReview? = nil) {
         self.initialAIDraft = initialAIDraft
         self.reviewAIReply = reviewAIReply
         _browser = StateObject(wrappedValue: AccessibleWebBrowserModel(easyYouTube: easyYouTube, newsArticle: newsArticle,

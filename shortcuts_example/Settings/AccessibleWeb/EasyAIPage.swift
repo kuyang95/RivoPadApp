@@ -368,12 +368,17 @@ enum EasyAIPage {
       const next = chatParts();
       if (delivery !== tx || location.href !== startURL || next.editor !== editor || blocked(editor)) break;
       if (enabled(next.send) && value(editor).trimEnd() === text.trimEnd()) {
+        const normalized = str => str.replace(/\s+/g,' ').trim();
+        const expected = normalized(text);
+        const matchingTurns = () => items(document,p.roles).filter(node => node.matches(p.user) &&
+          !node.parentElement?.closest(p.roles) && normalized(node.innerText) === expected).length;
+        const priorMatches = matchingTurns();
         next.send.click();
         for (let j=0;j<30;j++) {
           await wait(100);
           if (delivery !== tx) return;
           const current = chatParts();
-          if (current.stop || (current.editor && !value(current.editor).trim())) {
+          if (route() && (current.stop || matchingTurns() > priorMatches)) {
             tx.state = 'sent'; dirtyState(); return;
           }
         }
@@ -413,7 +418,11 @@ enum EasyAIPage {
       if (!enabled(target) || (id !== 'endVoice' && blocked(parts.editor))) return false;
       target.click(); dirtyState(); return true;
     }
-    if (id === 'newChat') { location.assign(gpt ? '/' : claude ? '/new' : '/app'); return true; }
+    if (id === 'newChat') {
+      const geminiAccount = location.pathname.match(/^\/u\/\d+(?=\/app(?:\/|$))/)?.[0] || '';
+      location.assign(gpt ? '/' : claude ? '/new' : geminiAccount + '/app');
+      return true;
+    }
     if (id === 'attach' && uploadInput()) { openPanel(id,null); return true; }
     if (id === 'history') { openPanel(id,historyLinks().length ? null : sidebarButton()); return true; }
     if (id === 'mode' || id === 'extras') { openPanel(id,null); return true; }

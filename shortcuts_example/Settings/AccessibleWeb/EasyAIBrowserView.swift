@@ -24,11 +24,16 @@ enum EasyAIPlatform: String, CaseIterable, Identifiable {
     }
 }
 
+struct AIReplyReview {
+    let matches: (String) -> Bool
+    let open: (String) -> Void
+}
+
 @MainActor
 struct EasyAIBrowserView: View {
     @ObservedObject var browser: AccessibleWebBrowserModel
     let initialDraft: String
-    let reviewReply: ((String) -> Void)?
+    let reviewReply: AIReplyReview?
     let onClose: () -> Void
 
     var body: some View {
@@ -79,10 +84,10 @@ private struct ChatSnapshot: Decodable, Equatable {
 private struct NativeAIChat: View {
     @ObservedObject var browser: AccessibleWebBrowserModel
     let platform: EasyAIPlatform
-    let reviewReply: ((String) -> Void)?
+    let reviewReply: AIReplyReview?
     let back: () -> Void
     init(browser: AccessibleWebBrowserModel, platform: EasyAIPlatform, initialDraft: String,
-         reviewReply: ((String) -> Void)?, back: @escaping () -> Void) {
+         reviewReply: AIReplyReview?, back: @escaping () -> Void) {
         self.browser = browser
         self.platform = platform
         self.reviewReply = reviewReply
@@ -165,8 +170,8 @@ private struct NativeAIChat: View {
                     if let files = state?.files, !files.isEmpty { Text(verbatim: files.joined(separator: ", ")) }
                     if !notice.isEmpty { Text(verbatim: tr(notice)).font(.callout) }
                     if let reviewReply, let state, !state.stopping,
-                       let reply = state.messages.last, !reply.user {
-                        Button(tr("수정안 검토")) { reviewReply(reply.text) }
+                       let reply = state.messages.last, !reply.user, reviewReply.matches(reply.text) {
+                        Button(tr("수정안 검토")) { reviewReply.open(reply.text) }
                     }
                     TextField(tr("메시지"), text: $draft, axis: .vertical)
                         .lineLimit(1...5).visionCraftAndroidText(22).focused($editing).padding(8)
@@ -190,7 +195,7 @@ private struct NativeAIChat: View {
                             filePicker = true
                         } else { if panel.id != "logout" { self.panel = nil }; run("choose", selected.id) }
                     }, onDismiss: closePanel,
-                    notices: choices.isEmpty ? [.init(text: tr("사용 가능한 항목이 없습니다."))] : [])
+                    notices: state?.panel == panel.id && choices.isEmpty ? [.init(text: tr("사용 가능한 항목이 없습니다."))] : [])
             }
         }
         .toolbar {
@@ -202,9 +207,12 @@ private struct NativeAIChat: View {
         .fileImporter(isPresented: $filePicker, allowedContentTypes: [.item]) { result in
             if case .success(let url) = result { Task { await attach(url, document: fileDocument) } }
         }
-        .sheet(isPresented: $account, onDismiss: { browser.navigate(platform.address) }) {
+        .sheet(isPresented: $account) {
             NavigationStack {
-                AIAccountPage(platform: platform, signOut: signOut, store: browser.webView.configuration.websiteDataStore) { account = false }
+                AIAccountPage(platform: platform, signOut: signOut, store: browser.webView.configuration.websiteDataStore) { url in
+                    account = false
+                    browser.navigate(url.absoluteString)
+                }
                     .navigationTitle(tr(signOut ? "로그아웃" : "로그인")).toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button(tr("닫기")) { account = false } }
                     }
@@ -353,7 +361,7 @@ private struct AIAccountPage: UIViewRepresentable {
     let platform: EasyAIPlatform
     let signOut: Bool
     let store: WKWebsiteDataStore
-    let finished: () -> Void
+    let finished: (URL) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(platform: platform, finished: finished) }
     func makeUIView(context: Context) -> WKWebView {
@@ -376,16 +384,21 @@ private struct AIAccountPage: UIViewRepresentable {
     }
     final class Coordinator: NSObject, WKNavigationDelegate {
         let platform: EasyAIPlatform
-        let finished: () -> Void
-        init(platform: EasyAIPlatform, finished: @escaping () -> Void) { self.platform = platform; self.finished = finished }
+        let finished: (URL) -> Void
+        init(platform: EasyAIPlatform, finished: @escaping (URL) -> Void) { self.platform = platform; self.finished = finished }
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard action.targetFrame?.isMainFrame != false else { decisionHandler(.allow); return }
             guard let url = action.request.url, url.scheme == "https", let host = url.host else { decisionHandler(.cancel); return }
             let provider = URL(string: platform.address)?.host
-            if host == provider && (url.path == "/" || url.path.isEmpty || url.path == "/new" || url.path == "/app" ||
-                url.path.hasPrefix("/c/") || url.path.hasPrefix("/chat/") || url.path.hasPrefix("/app/")) {
-                decisionHandler(.cancel); finished(); return
+            let chatPath: String = switch platform {
+            case .gemini: #"^/(?:(?:u/[0-9]+/)?app(?:/[\w-]+)?/?)?$"#
+            case .gpt: #"^/(?:c/[\w-]+/?|g/[\w-]+(?:/c/[\w-]+)?/?)?$"#
+            case .claude: #"^/(?:(?:new|chat/[\w-]+)/?)?$"#
+            }
+            if host == provider, url.port == nil || url.port == 443,
+               (url.path.isEmpty ? "/" : url.path).range(of: chatPath, options: .regularExpression) != nil {
+                decisionHandler(.cancel); finished(url); return
             }
             let allowed = host == provider || ["auth.openai.com","auth0.openai.com","accounts.google.com",
                                               "appleid.apple.com","login.microsoftonline.com","login.live.com",

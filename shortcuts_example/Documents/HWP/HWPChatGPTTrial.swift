@@ -27,6 +27,12 @@ struct HWPChatGPTRequest: Identifiable {
         """
     }
 
+    func matchesReply(_ text: String) -> Bool {
+        struct Header: Decodable { let requestID: UUID }
+        guard text.localizedCaseInsensitiveContains(id.uuidString) else { return false }
+        return (try? JSONDecoder().decode(Header.self, from: Self.copiedJSON(text)))?.requestID == id
+    }
+
     func proposal(from text: String) throws -> WordAIValidatedPlan {
         let data = Self.copiedJSON(text)
         guard let reply = try? JSONDecoder().decode(Reply.self, from: data), reply.requestID == id else {
@@ -133,10 +139,11 @@ struct HWPChatGPTTrialView: View {
                     if page == .originalPage {
                         HWPChatGPTWebPage()
                     } else {
-                        AccessibleWebBrowserView(aiWeb: true, initialAIPlatform: .gpt, initialAIDraft: request.prompt) { reply in
-                            review(reply)
-                            destination = nil
-                        }
+                        AccessibleWebBrowserView(aiWeb: true, initialAIPlatform: .gpt, initialAIDraft: request.prompt,
+                            reviewAIReply: AIReplyReview(matches: request.matchesReply) { reply in
+                                review(reply)
+                                destination = nil
+                            })
                     }
                 }
                     .toolbar {
