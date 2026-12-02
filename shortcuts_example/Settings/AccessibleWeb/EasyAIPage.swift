@@ -269,8 +269,7 @@ enum EasyAIPage {
     for (const part of body) { visit(part); flush(); }
     return blocks;
   }
-  function messageList() {
-    const rows = items(document,p.roles);
+  function messageList(rows = items(document,p.roles)) {
     return rows.filter(n => !n.parentElement?.closest(p.roles)).map(n => {
       const content = n.matches(p.content) ? [n] : items(n,p.content).filter(child => !child.parentElement?.closest(p.content));
       const body = content.length ? content : [n];
@@ -361,7 +360,7 @@ enum EasyAIPage {
   async function send(text,ticket) {
     const {editor,stop} = chatParts();
     if (blocked(editor) || stop || !text.trim() || !write(editor,text)) { delivery = {ticket,state:'failed'}; dirtyState(); return; }
-    const tx = delivery = {ticket,state:'sending',text};
+    const tx = delivery = {ticket,state:'sending',text,path:location.pathname};
     dirtyState();
     const startURL = location.href;
     for (let i=0; i<20; i++) {
@@ -370,8 +369,8 @@ enum EasyAIPage {
       if (enabled(next.send) && value(editor).trimEnd() === text.trimEnd()) {
         const normalized = str => str.replace(/\s+/g,' ').trim();
         const expected = normalized(text);
-        const matchingTurns = () => items(document,p.roles).filter(node => node.matches(p.user) &&
-          !node.parentElement?.closest(p.roles) && normalized(node.innerText) === expected).length;
+        const matchingTurns = () => messageList(items(document,p.roles).filter(node => node.matches(p.user)))
+          .filter(turn => normalized(turn.text) === expected).length;
         const priorMatches = matchingTurns();
         next.send.click();
         for (let j=0;j<30;j++) {
@@ -382,7 +381,7 @@ enum EasyAIPage {
             tx.state = 'sent'; dirtyState(); return;
           }
         }
-        tx.state = 'uncertain'; dirtyState(); return;
+        tx.path = location.pathname; tx.state = 'uncertain'; dirtyState(); return;
       }
       await wait(75);
     }
@@ -407,7 +406,7 @@ enum EasyAIPage {
     }
     if (!route()) return false;
     if (id === 'send') {
-      if (!arg.trim() || delivery?.state === 'sending' || (delivery?.state === 'uncertain' && delivery.text === arg)) return false;
+      if (!arg.trim() || delivery?.state === 'sending' || (delivery?.state === 'uncertain' && delivery.path === location.pathname && delivery.text === arg)) return false;
       void send(arg,ticket).catch(()=>{delivery={ticket,state:'failed'};dirtyState();});
 
       return true;

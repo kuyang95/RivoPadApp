@@ -97,6 +97,8 @@ private struct NativeAIChat: View {
     @Environment(\.scenePhase) private var phase
     @State private var state: ChatSnapshot?
     @State private var draft = ""
+    @State private var draftsByPath: [String: String] = [:]
+    @State private var draftPath: String?
     @State private var submitted = ""
     @State private var ticket = ""
     @State private var uncertainDraft: String?
@@ -210,6 +212,9 @@ private struct NativeAIChat: View {
         .sheet(isPresented: $account) {
             NavigationStack {
                 AIAccountPage(platform: platform, signOut: signOut, store: browser.webView.configuration.websiteDataStore) { url in
+                    guard account else { return }
+                    draftsByPath.removeAll()
+                    draftPath = nil
                     account = false
                     browser.navigate(url.absoluteString)
                 }
@@ -232,6 +237,13 @@ private struct NativeAIChat: View {
                    let next = try? JSONDecoder().decode(ChatSnapshot.self, from: data) {
                     if let previous = state, next.doc != previous.doc || next.path != previous.path { panel = nil }
                     if panel?.id == "logout", !next.actions.contains(where: { $0.id == "logout" }) { panel = nil }
+                    if let previous = draftPath, previous != next.path, ticket.isEmpty {
+                        draftsByPath[previous] = draft.isEmpty ? nil : draft
+                        draft = draftsByPath.removeValue(forKey: next.path) ?? ""
+                        uncertainDraft = nil
+                        notice = ""
+                    }
+                    draftPath = next.path
                     state = next
                     if !ticket.isEmpty, next.ticket == ticket, next.delivery != "sending" {
                         finish(next.delivery)
@@ -254,13 +266,13 @@ private struct NativeAIChat: View {
 
     @ViewBuilder private var buttons: some View {
         if let mode = state?.controls.first(where: { $0.id == "mode" }) {
-            Button(mode.label) { select(mode) }.frame(minHeight: 48)
+            Button(mode.label) { select(mode) }.disabled(!ticket.isEmpty).frame(minHeight: 48)
         }
         icon("ellipsis", tr("더보기")) {
             editing = false
             panel = .init(id: "more", label: tr("더보기"))
-        }
-        ForEach(state?.controls.filter { $0.id != "mode" && ($0.id == "attach" || draft.isEmpty) } ?? []) { action in
+        }.disabled(!ticket.isEmpty)
+        ForEach(state?.controls.filter { $0.id != "mode" && ($0.id != "voice" || draft.isEmpty) } ?? []) { action in
             icon(action.id == "attach" ? "plus" : action.id == "endVoice" ? "phone.down.fill" : "waveform", action.label) { select(action) }
         }
         if state?.stopping == true {
@@ -394,7 +406,7 @@ private struct AIAccountPage: UIViewRepresentable {
             let chatPath: String = switch platform {
             case .gemini: #"^/(?:(?:u/[0-9]+/)?app(?:/[\w-]+)?/?)?$"#
             case .gpt: #"^/(?:c/[\w-]+/?|g/[\w-]+(?:/c/[\w-]+)?/?)?$"#
-            case .claude: #"^/(?:(?:new|chat/[\w-]+)/?)?$"#
+            case .claude: #"^/(?:new|chat/[\w-]+)/?$"#
             }
             if host == provider, url.port == nil || url.port == 443,
                (url.path.isEmpty ? "/" : url.path).range(of: chatPath, options: .regularExpression) != nil {
