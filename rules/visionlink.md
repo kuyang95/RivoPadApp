@@ -1,6 +1,6 @@
 # VisionLink (폰 카메라 → iPad 수신)
 
-점검일 2026-10-13 · 기준 코드 `cf9d0863` + 작업 트리
+점검일 2026-12-03 · 기준 코드 `d3205313` + 작업 트리 (규격·송신 중지 정리·16e/M4 실연결 범위)
 
 iPad 가 **수신기(receiver)** 로 시그널링 서버에 등록하고, 폰(companion) 이 페어링 코드로 붙어 WebRTC 로 영상·파일·텍스트를 보낸다. iPad 는 받은 이미지/문서를 로컬 AI 로 처리해 결과를 데이터 채널로 돌려준다. 코드는 `shortcuts_example/VisionLink/`. Android 대응 문서는 `/Users/me/Develop/AndroidProject/VisionCraft/rules/visionlink.md`이며, 대응 코드는 `visionlink/`에 있다.
 
@@ -37,6 +37,8 @@ activate()/retry() → launchConnection(forceNewSession:)
 - `VisionLinkManager.openWebSocket`: 네이티브 ping `25`초 간격, pong 대기 `12`초. 실패하면 소켓을 비우고 REST·WebSocket부터 복구한다. 기존 ICE 연결 성공 콜백이 시그널링 복구를 취소하지 않는다.
 - 송신 `CameraSession`: 일시적인 ICE disconnected는 `3`초 유예 후 ICE 재시작, 재시작·answer 대기는 `12`초 제한. 전체 재연결 후 사용자가 공유하던 카메라는 앱이 전면에 있을 때 자동 재개한다. 사용자가 공유 중지·등록 해제·앱 종료를 선택하면 재개하지 않는다. 연결 종료 후 늦게 반환된 카메라 스트림은 트랙을 정지하고 폐기한다.
 - 송신 `SignalingClient`: 네이티브 WebSocket ping `25`초와 pong 제한 `25`초, 연결·핸드셰이크 `12`초 제한. 데이터 채널 ping은 `15`초 간격이며 pong을 `30`초 안에 받지 못하면 전체 재연결한다. REST 재연결은 0·1·2·4·8·15초 대기 후 시도하고, 재시도 가능한 실패가 지속되면 `30`초 뒤 다시 시도한다. 페어 삭제·명시적 종료는 재시도를 취소한다.
+
+- 송신 `CameraSession._stopCameraCapture`: 중지 알림·sender 분리·미리보기 해제·각 트랙 중지·스트림 해제를 독립적으로 처리한다. 한 단계의 오류는 로그로 남기고 나머지 카메라 자원 정리를 계속한다. 미리보기 네이티브 해제를 기다린 뒤 스트림을 해제한다.
 
 ## WebRTC
 
