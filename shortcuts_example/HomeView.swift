@@ -36,7 +36,6 @@ struct HomeView: View {
     @State private var openCategory: VisionCraftHomeCategory?
     @State private var lastCategoryActionID: String?
     @AccessibilityFocusState(for: .voiceOver) private var categoryReadingFocus: String?
-    @State private var hasConversations = false
     @ScaledMetric(relativeTo: .title2) private var homeTitleLineHeight: CGFloat = 32
 
     private var homeBackground: Color {
@@ -108,7 +107,6 @@ struct HomeView: View {
         .onAppear {
             isHomeVisible = true
             recordHomeVisitIfNeeded()
-            refreshChatHistoryAvailability()
             // 설치 후 이전 화면 상태가 남아 있어도 사용자가 고른 홈 구성을 다시 적용한다.
             if let stored = UserDefaults.standard.string(forKey: HomeLayoutMode.storageKey),
                HomeLayoutMode(rawValue: stored) != nil,
@@ -384,49 +382,19 @@ struct HomeView: View {
         let youtube = VisionCraftActionItem(id: "easy-youtube", icon: "play.rectangle",
             title: "유튜브",
             description: "큰 글자와 간단한 조작으로 영상을 봅니다.", action: { appRouter.route = inCategory ? .mediaWidget(.youTube) : .easyYouTube })
-        let ai = VisionCraftActionItem(id: "ai-web", icon: "rectangle.on.rectangle", title: "AI",
-            description: "Claude, Gemini, GPT를 이용합니다.", action: { appRouter.route = .aiWeb })
-        guard inCategory else { return [books, radio, browser, ai, email, youtube] }
+        guard inCategory else { return [books, radio, browser, email, youtube] }
         let news = VisionCraftActionItem(id: "news", icon: "newspaper", title: "뉴스",
             description: "주제별로 뉴스를 찾아 기사를 읽습니다.", action: { appRouter.route = .mediaWidget(.news) })
-        return [books, radio, email, browser, ai, youtube, news]
+        return [books, radio, email, browser, youtube, news]
     }
 
     private var chatActions: [VisionCraftActionItem] {
-        var actions = [
-            VisionCraftActionItem(
-                id: "new-chat",
-                icon: "doc.text",
-                title: "새 대화",
-                description:
-                    "문서, 클립보드 내용, 사진을 첨부할 수 있습니다.",
-                action: {
-                    appRouter.route = .localChat(
-                        conversationID: nil
-                    )
-                }
-            ),
+        [
+            VisionCraftActionItem(id: "new-chat", icon: "doc.text", title: "새 대화",
+                description: "대화할 AI를 선택합니다.", action: { appRouter.route = .aiWeb }),
+            VisionCraftActionItem(id: "chat-history", icon: "clock.arrow.circlepath", title: "대화 기록",
+                description: "이전 대화를 다시 엽니다.", action: { appRouter.route = .chatHistory })
         ]
-        if hasConversations {
-            actions.append(VisionCraftActionItem(
-                id: "chat-history",
-                icon: "clock.arrow.circlepath",
-                title: "대화 기록",
-                description:
-                    "이전 대화를 다시 엽니다.",
-                action: {
-                    appRouter.route = .chatHistory
-                }
-            ))
-        }
-        return actions
-    }
-
-    private func refreshChatHistoryAvailability() {
-        Task {
-            let conversations = try? await ChatHistoryStore.shared.allConversations()
-            hasConversations = !(conversations?.isEmpty ?? true)
-        }
     }
 
     private var cameraActions: [VisionCraftActionItem] {

@@ -23,11 +23,11 @@ struct AccessibleWebBrowserView: View {
     private var onClose: (() -> Void)?
 
     init(initialQuery: String? = nil, easyYouTube: Bool = false, newsArticle: Bool = false, easyMail: Bool = false, aiWeb: Bool = false, initialAIPlatform: EasyAIPlatform? = nil,
-         initialAIDraft: String = "", reviewAIReply: AIReplyReview? = nil) {
+         initialAIPath: String? = nil, initialAIDraft: String = "", reviewAIReply: AIReplyReview? = nil) {
         self.initialAIDraft = initialAIDraft
         self.reviewAIReply = reviewAIReply
         _browser = StateObject(wrappedValue: AccessibleWebBrowserModel(easyYouTube: easyYouTube, newsArticle: newsArticle,
-            easyMail: easyMail, aiWeb: aiWeb, initialQuery: initialQuery, initialAIPlatform: initialAIPlatform))
+            easyMail: easyMail, aiWeb: aiWeb, initialQuery: initialQuery, initialAIPlatform: initialAIPlatform, initialAIPath: initialAIPath))
         _address = State(initialValue: initialQuery ?? "https://www.google.com")
     }
 
@@ -51,6 +51,7 @@ struct AccessibleWebBrowserView: View {
                                     showsInboxBackButton: !embedded || showsMailInboxBackButton, contentActive: contentActive)
             } else { webBody }
         }
+        .onAppear { browser.resumeAIIfNeeded() }
         .onDisappear { if (browser.easyMail || browser.aiWeb) && ownsSession { browser.shutdown() } }
         .onChange(of: scenePhase) { _, phase in if (browser.easyMail || browser.aiWeb) && ownsSession { browser.setContentActive(phase == .active) } }
     }

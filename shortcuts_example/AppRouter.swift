@@ -43,6 +43,7 @@ enum AppRoute: Hashable {
     case allSettings
     case standardHome
     case aiWeb
+    case aiConversation(EasyAIPlatform, String)
     case easyBrowser
     case easyMail
     case listening

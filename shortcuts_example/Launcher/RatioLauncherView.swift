@@ -174,7 +174,7 @@ struct RatioLauncherView: View {
         [
             RatioEntry(id: "magnifier", name: "확대 보기", icon: "plus.magnifyingglass", route: .magnifier),
             RatioEntry(id: "live", name: "실시간 읽기", icon: "text.viewfinder", route: .liveTextReader),
-            RatioEntry(id: "chat", name: "새 대화", icon: "bubble.left", route: .localChat(conversationID: nil)),
+            RatioEntry(id: "chat", name: "새 대화", icon: "bubble.left", route: .aiWeb),
             RatioEntry(id: "books", name: "도서 읽기", icon: "book", route: .readerLibrary),
             RatioEntry(id: "documents", name: "문서 작업", icon: "folder", route: .documentLibrary),
             RatioEntry(id: "scan", name: "문서 스캔", icon: "doc.viewfinder", route: .documentScanning),

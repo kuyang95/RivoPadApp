@@ -3190,3 +3190,14 @@
 "수정안 검토" = "Review edits";
 "ChatGPT에서 요청 열기" = "Open request in ChatGPT";
 "문단과 표 칸의 내용을 포함한 초안을 확인한 뒤 보내세요. 답변에서 수정안 검토를 선택하세요." = "Review the draft containing the paragraphs and table cells, then send it. Choose Review edits on the reply.";
+
+"리보 AI" = "Rivo AI";
+"대화할 AI를 선택합니다." = "Choose an AI service to chat with.";
+"%@ 최근 대화" = "Recent chats in %@";
+"대화 목록 불러오는 중" = "Loading recent chats";
+"표시할 최근 대화가 없습니다. 서비스에서 로그인 상태와 목록을 확인하세요." = "No recent chats to display. Check your sign-in and chat list in the service.";
+"리보 AI · 대화 %lld개" = "Rivo AI · %lld chats";
+"대화 불러오기" = "Load conversations";
+"오늘 어떤 도움을 드릴까요?" = "How can I help you today?";
+"Gemini에게 물어보세요" = "Ask Gemini";
+"ChatGPT에게 물어보세요" = "Ask ChatGPT";

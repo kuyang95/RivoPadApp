@@ -46,8 +46,6 @@ struct ChatHistoryView: View {
                 Group {
                     if isLoading {
                         loadingState
-                    } else if conversations.isEmpty {
-                        emptyState
                     } else {
                         conversationList
                     }
@@ -71,7 +69,7 @@ struct ChatHistoryView: View {
                 }
 
                 Button {
-                    appRouter.route = .localChat(conversationID: nil)
+                    appRouter.route = .aiWeb
                 } label: {
                     Text(AppLocalization.string("새 대화"))
                         .frame(maxWidth: .infinity)
@@ -141,25 +139,6 @@ struct ChatHistoryView: View {
             .accessibilityAddTraits(.updatesFrequently)
     }
 
-    private var emptyState: some View {
-        VStack(spacing: 8) {
-            Text(AppLocalization.string("대화 기록이 없습니다"))
-                .visionCraftAndroidText(22, weight: .semibold, relativeTo: .title2)
-                .foregroundStyle(VisionCraftUI.primaryText)
-                .multilineTextAlignment(.center)
-            Text(
-                AppLocalization.string(
-                    "새 대화를 시작하면 여기에 저장됩니다."
-                )
-            )
-            .visionCraftAndroidText(16)
-            .foregroundStyle(VisionCraftUI.secondaryText)
-            .multilineTextAlignment(.center)
-        }
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
     private var conversationList:
         some View
     {
@@ -168,17 +147,7 @@ struct ChatHistoryView: View {
                 alignment: .leading,
                 spacing: 16
             ) {
-                Text(
-                    AppLocalization.format(
-                        "대화 %lld개",
-                        conversations.count
-                    )
-                )
-                .visionCraftAndroidText(14, weight: .semibold, relativeTo: .subheadline)
-                .foregroundStyle(
-                    VisionCraftUI.secondaryText
-                )
-
+                AIRecentHistorySection()
                 ForEach(
                     conversations
                 ) { conversation in
@@ -238,9 +207,7 @@ struct ChatHistoryView: View {
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
                         Text(
-                            Self.dateFormatter.string(
-                                from: conversation.updatedAt
-                            )
+                            AppLocalization.string("리보 AI") + " · " + Self.dateFormatter.string(from: conversation.updatedAt)
                         )
                         .visionCraftAndroidText(16)
                         .foregroundStyle(
@@ -259,7 +226,7 @@ struct ChatHistoryView: View {
             .accessibilityLabel(
                 AppLocalization.format(
                     "%@, %@",
-                    conversation.title,
+                    conversation.title + ", " + AppLocalization.string("리보 AI"),
                     Self.dateFormatter.string(
                         from: conversation.updatedAt
                     )

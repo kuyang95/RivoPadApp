@@ -15,6 +15,25 @@ enum EasyAIPlatform: String, CaseIterable, Identifiable {
         }
     }
 
+    var inputPrompt: String {
+        switch self {
+        case .claude: AppLocalization.string("오늘 어떤 도움을 드릴까요?")
+        case .gemini: AppLocalization.string("Gemini에게 물어보세요")
+        case .gpt: AppLocalization.string("ChatGPT에게 물어보세요")
+        }
+    }
+
+    func conversationAddress(_ path: String) -> String? {
+        let pattern: String
+        switch self {
+        case .claude: pattern = #"^/chat/[\w-]+/?$"#
+        case .gemini: pattern = #"^/(?:u/\d+/)?app/[\w-]+/?$"#
+        case .gpt: pattern = #"^/(?:g/[\w-]+/)?c/[\w-]+/?$"#
+        }
+        guard path.range(of: pattern, options: .regularExpression) != nil else { return nil }
+        return String(address.dropLast()) + path
+    }
+
     var address: String {
         switch self {
         case .claude: "https://claude.ai/"
@@ -77,6 +96,7 @@ private struct ChatSnapshot: Decodable, Equatable {
     let version, doc, path, title, panel, ticket, delivery: String
     let files: [String]
     let stopping: Bool
+    let recent: [AIRecentHistorySection.Entry]
     let messages: [Message]
     let actions, controls, choices: [ChatOption]
 }
@@ -178,14 +198,18 @@ private struct NativeAIChat: View {
                        let reply = state.messages.last, !reply.user, reviewReply.matches(reply.text) {
                         Button(tr("수정안 검토")) { reviewReply.open(reply.text) }
                     }
-                    TextField(tr("메시지"), text: $draft, axis: .vertical)
-                        .lineLimit(1...5).visionCraftAndroidText(22).focused($editing).padding(8)
+                    TextField(platform.inputPrompt, text: $draft, prompt: Text(verbatim: platform.inputPrompt).foregroundColor(theme.text.opacity(0.75)),
+                              axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .lineLimit(1...5).visionCraftAndroidText(24).focused($editing)
+                        .padding(.vertical, 4).frame(minHeight: 48)
                     ViewThatFits(in: .horizontal) {
                         HStack { Spacer(minLength: 0); buttons }
                         ScrollView(.horizontal) { HStack { buttons } }
                     }
                 }
-                .padding(14).background(theme.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: 24))
+                .padding(8).background(theme.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: 16))
+                .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(theme.outline).allowsHitTesting(false) }
                 .padding(.horizontal).padding(.bottom, 8)
             }.foregroundStyle(theme.text).accessibilityHidden(panel != nil)
             if let panel {
@@ -249,6 +273,12 @@ private struct NativeAIChat: View {
                     }
                     draftPath = next.path
                     state = next
+                    let recent = next.recent.prefix(3).filter { platform.conversationAddress($0.path) != nil && !$0.title.isEmpty }
+                    if !recent.isEmpty {
+                        if AIRecentHistory.shared.lists[platform] != recent { AIRecentHistory.shared.lists[platform] = recent }
+                    } else if next.actions.contains(where: { $0.id == "login" }) {
+                        AIRecentHistory.shared.lists.removeValue(forKey: platform)
+                    }
                     if !ticket.isEmpty, next.ticket == ticket, next.delivery != "sending" {
                         finish(next.delivery)
                     }
@@ -281,12 +311,25 @@ private struct NativeAIChat: View {
                 .disabled(!ticket.isEmpty && action.id != "endVoice")
         }
         if state?.stopping == true {
-            icon("stop.fill", tr("답변 중지")) { run("stop") }
+            composerButton("stop.fill", tr("답변 중지")) { run("stop") }
         } else if !draft.isEmpty {
-            icon("arrow.up", tr("보내기")) { send() }
+            composerButton(platform == .gemini ? "paperplane.fill" : "arrow.up", tr("보내기")) { send() }
                 .disabled(!ticket.isEmpty || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || uncertainDraft == draft)
         }
     }
+    private func composerButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.title3.bold()).accessibilityHidden(true)
+                Text(verbatim: label).visionCraftAndroidText(18, weight: .semibold)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(minHeight: 48)
+            .foregroundStyle(VisionCraftUI.fixedColor(0x14271E))
+            .background(VisionCraftUI.fixedColor(0xCCE7D3), in: RoundedRectangle(cornerRadius: 14))
+        }
+    }
+
     private func icon(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.title3.bold()).frame(width: 48, height: 48)
@@ -344,6 +387,7 @@ private struct NativeAIChat: View {
     }
     private func select(_ action: ChatOption) {
         editing = false; panel = nil
+        if action.id == "login" || action.id == "logout" { AIRecentHistory.shared.lists.removeValue(forKey: platform) }
         switch action.id {
         case "platforms": browser.showAIHome()
         case "login": signOut = false; account = true
@@ -426,17 +470,20 @@ private struct AIAccountPage: UIViewRepresentable {
 }
 
 private struct EasyAIHomeView: View {
+    private let showsRivoAI = false
+    @EnvironmentObject private var router: AppRouter
     let onSelect: (EasyAIPlatform) -> Void
-
-    private let text = VisionCraftUI.fixedColor(0xF4F5EF)
-    private let accent = VisionCraftUI.fixedColor(0xCCE7D3)
-    private let ink = VisionCraftUI.fixedColor(0x14271E)
 
     var body: some View {
         GeometryReader { viewport in
             ScrollView {
                 VStack(spacing: 12) {
-                    ForEach(EasyAIPlatform.allCases, content: platformCard)
+                    if showsRivoAI {
+                        AIPlatformCard(platform: nil) { router.route = .localChat(conversationID: nil) }
+                    }
+                    ForEach(EasyAIPlatform.allCases) { platform in
+                        AIPlatformCard(platform: platform) { onSelect(platform) }
+                    }
                 }
                 .frame(maxWidth: 520)
                 .padding(24)
@@ -445,26 +492,43 @@ private struct EasyAIHomeView: View {
         }
     }
 
-    private func platformCard(_ platform: EasyAIPlatform) -> some View {
+}
+
+struct AIPlatformCard: View {
+    let platform: EasyAIPlatform?
+    var conversationTitle: String? = nil
+    let action: () -> Void
+
+    private let text = VisionCraftUI.fixedColor(0xF4F5EF)
+    private let accent = VisionCraftUI.fixedColor(0xCCE7D3)
+    private let ink = VisionCraftUI.fixedColor(0x14271E)
+
+    var body: some View {
         let shape = RoundedRectangle(cornerRadius: 23, style: .continuous)
-        let brand = platformBrandColor(platform)
-        return Button {
-            onSelect(platform)
-        } label: {
+        let brand = platform.map(platformBrandColor) ?? accent
+        return Button(action: action) {
             HStack(spacing: 18) {
-                Image("AIPlatform" + platform.title)
-                    .resizable()
+                (platform.map { Image("AIPlatform" + $0.title) } ?? Image(systemName: "bubble.left.and.bubble.right"))
                     .renderingMode(platform == .gemini ? .original : .template)
+                    .resizable()
                     .scaledToFit()
                     .foregroundStyle(brand)
                     .opacity(0.90)
                     .frame(width: 44, height: 44)
                     .frame(width: 48)
                     .accessibilityHidden(true)
-                Text(platform.title)
-                    .visionCraftAndroidText(22, weight: .semibold)
-                    .foregroundStyle(text)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 4) {
+                    if let conversationTitle {
+                        Text(verbatim: conversationTitle)
+                            .visionCraftAndroidText(20, weight: .semibold)
+                            .lineLimit(2)
+                    }
+                    Text(platform?.title ?? AppLocalization.string("리보 AI"))
+                        .visionCraftAndroidText(conversationTitle == nil ? 22 : 16,
+                                                weight: conversationTitle == nil ? .semibold : .regular)
+                }
+                .foregroundStyle(text)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "arrow.forward")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(ink)
@@ -482,6 +546,7 @@ private struct EasyAIHomeView: View {
                                startPoint: .leading, endPoint: .trailing),
                 in: shape
             )
+            .background(conversationTitle == nil ? Color.clear : ink, in: shape)
             .overlay(shape.strokeBorder(.white.opacity(0.24)))
             .contentShape(shape)
         }

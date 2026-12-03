@@ -346,7 +346,7 @@ enum EasyAIPage {
       if (claude && first(document,'[data-chorus-chin-open] button')) actions.push('extras');
       actions.push(profile() ? 'logout' : 'login');
       const choices = panelEntries();
-      const data = {doc:routeID(), path:location.pathname, title:messages.length ? document.title : '', messages,
+      const data = {doc:routeID(), path:location.pathname, title:messages.length ? document.title : '', messages, recent: recentHistory() || [],
         actions:actions.map(option), controls:[...(modeChoices().length ? ['mode']:[]),...(parts.attach || uploadInput()?['attach']:[]),
           ...(parts.endVoice?['endVoice']:parts.voice?['voice']:[])].map(option),
         stopping:!!parts.stop, panel:panel?.type || '', choices, files:Array.from(uploadInput()?.files || [],f=>f.name), delivery:delivery?.state || '', ticket:delivery?.ticket || ''};
@@ -430,7 +430,32 @@ enum EasyAIPage {
     openPanel(id,target);
     return true;
   }
-  window.__rivoNativeChat = { snapshot, act, filePart };
+
+  // A user opens one provider's recent list. Never paginate or inspect a conversation body.
+  let recentSidebarRequested = false;
+  function recentHistory(openSidebar = false) {
+    if (!route()) return null;
+    const links = [];
+    for (const a of document.querySelectorAll(p.history)) {
+      if (a.closest(p.roles) || !visible(a)) continue;
+      const url = new URL(a.href);
+      if (url.origin !== location.origin || !p.path.test(url.pathname) ||
+          !/\/(?:c|chat|app)\/[\w-]+\/?$/.test(url.pathname)) continue;
+      const title = label(a);
+      const path = url.pathname;
+      if (title && !links.some(link => link.path === path)) links.push({path, title});
+      if (links.length === 3) break;
+    }
+    if (openSidebar && !links.length && !recentSidebarRequested) {
+      const button = sidebarButton();
+      if (enabled(button) && button.getAttribute('aria-expanded') !== 'true') {
+        recentSidebarRequested = true;
+        button.click();
+      }
+    }
+    return links;
+  }
+  window.__rivoNativeChat = { snapshot, act, filePart, recentHistory };
 })();
 """#
 }

@@ -40,7 +40,7 @@ struct AIDocumentSelectionView: View {
                     description: "기기 안의 PDF, 엑셀, 한글, TXT 문서를 골라 AI에게 질문할 수 있습니다.",
                     primaryTitle: "새 대화",
                     secondaryTitle: "대화 기록",
-                    onPrimary: { appRouter.route = .localChat(conversationID: nil) },
+                    onPrimary: { appRouter.route = .aiWeb },
                     onSecondary: { appRouter.route = .chatHistory }
                 )
 

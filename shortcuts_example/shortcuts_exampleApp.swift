@@ -78,6 +78,8 @@ struct shortcuts_exampleApp: App {
                             HomeView()
                         case .aiWeb:
                             AccessibleWebBrowserView(aiWeb: true)
+                        case .aiConversation(let platform, let path):
+                            AccessibleWebBrowserView(aiWeb: true, initialAIPlatform: platform, initialAIPath: path)
                         case .easyBrowser:
                             AccessibleWebBrowserView()
                         case .listening:
@@ -741,7 +743,10 @@ struct shortcuts_exampleApp: App {
           //  .onAppear { router.consumeLastIfNeeded() }
             .onChange(of: scenePhase) { _, phase in
                 LauncherNewsRefresh.applicationActive(phase == .active)
-                if phase == .background { LauncherNewsBackgroundTasks.schedule() }
+                if phase == .background {
+                    LauncherNewsBackgroundTasks.schedule()
+                    AIRecentHistory.shared.lists.removeAll()
+                }
                 visionLinkManager
                     .setApplicationActive(
                         phase == .active

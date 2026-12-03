@@ -660,8 +660,19 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     let newsArticle: Bool
     @Published private(set) var aiPlatform: EasyAIPlatform?
     @Published private(set) var showsAIHome = false
+    private var returnsToAIHistory = false
 
-    func showAIHome() { showsAIHome = true }
+    func showAIHome() {
+        returnsToAIHistory = false
+        showsAIHome = true
+    }
+
+    func resumeAIIfNeeded() {
+        guard aiWeb, googleSessionClosed else { return }
+        googleSessionClosed = false
+        for view in windows { configure(view, installPageScripts: false) }
+        observeActiveWindow()
+    }
 
     func openAIPlatform(_ platform: EasyAIPlatform) {
         UserDefaults.standard.set(platform.rawValue, forKey: "ai.lastPlatform")
@@ -679,8 +690,8 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
                 observeActiveWindow()
             }
             aiPlatform = platform
-            navigate(platform.address)
         }
+        navigate(platform.address)
         showsAIHome = false
     }
 
@@ -688,7 +699,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     private var usesBrowserPreparation: Bool { !easyYouTube && !easyMail && !newsArticle && !aiWeb }
 
     init(easyYouTube: Bool, embedded: Bool = false, newsArticle: Bool = false, easyMail: Bool = false,
-         aiWeb: Bool = false, initialQuery: String? = nil, initialAIPlatform: EasyAIPlatform? = nil) {
+         aiWeb: Bool = false, initialQuery: String? = nil, initialAIPlatform: EasyAIPlatform? = nil, initialAIPath: String? = nil) {
         self.newsArticle = newsArticle
         self.aiWeb = aiWeb
         self.easyYouTube = easyYouTube
@@ -719,11 +730,12 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
             restoreMail()
             mailInbox = !mailAccounts.isEmpty
         } else if let initialAIPlatform, aiWeb {
+            if initialAIPath != nil { UserDefaults.standard.set(initialAIPlatform.rawValue, forKey: "ai.lastPlatform") }
+            returnsToAIHistory = initialAIPath != nil
             aiPlatform = initialAIPlatform
-            navigate(initialAIPlatform.address)
+            navigate(initialAIPath.flatMap(initialAIPlatform.conversationAddress) ?? initialAIPlatform.address)
         } else if aiWeb {
-            if let saved = UserDefaults.standard.string(forKey: "ai.lastPlatform"),
-               let platform = EasyAIPlatform(rawValue: saved) {
+            if let id = UserDefaults.standard.string(forKey: "ai.lastPlatform"), let platform = EasyAIPlatform(rawValue: id) {
                 openAIPlatform(platform)
             } else {
                 showAIHome()
@@ -998,7 +1010,8 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
                 onExhausted()
                 return
             }
-            if !goBack() { showAIHome() }
+            if returnsToAIHistory { onExhausted() }
+            else if !goBack() { showAIHome() }
             return
         }
         if easyMail {
