@@ -1540,7 +1540,8 @@ private final class YouTubeFeedPlaybackHandler: NSObject, WKScriptMessageHandler
         if message.name == "rivoHomeFeed", let payload = message.body as? String {
             return (browser.receiveHome(payload, from: view), nil)
         }
-        guard let video = message.body as? [String: String], let id = video["id"], let title = video["title"] else {
+        guard message.name == "rivoYouTubePlayHome", let video = message.body as? [String: String],
+              let id = video["id"], let title = video["title"] else {
             return (false, nil)
         }
         return (browser.playHomeVideo(id, title: title, in: view), nil)

@@ -171,6 +171,9 @@ private struct NativeAIChat: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if let files = state?.files, !files.isEmpty { Text(verbatim: files.joined(separator: ", ")) }
                     if !notice.isEmpty { Text(verbatim: tr(notice)).font(.callout) }
+                    else if uncertainDraft == draft {
+                        Text(verbatim: tr("전송 여부를 확인할 수 없습니다. 대화를 확인해 주세요.")).font(.callout)
+                    }
                     if let reviewReply, let state, !state.stopping,
                        let reply = state.messages.last, !reply.user, reviewReply.matches(reply.text) {
                         Button(tr("수정안 검토")) { reviewReply.open(reply.text) }
@@ -238,7 +241,7 @@ private struct NativeAIChat: View {
                     if let previous = state, next.doc != previous.doc || next.path != previous.path { panel = nil }
                     if panel?.id == "logout", !next.actions.contains(where: { $0.id == "logout" }) { panel = nil }
                     if let previous = draftPath, previous != next.path, ticket.isEmpty {
-                        draftsByPath[previous] = draft.isEmpty ? nil : (draft, uncertainDraft)
+                        draftsByPath[previous] = draft.isEmpty && uncertainDraft == nil ? nil : (draft, uncertainDraft)
                         let restored = draftsByPath.removeValue(forKey: next.path)
                         draft = restored?.text ?? ""
                         uncertainDraft = restored?.uncertain
