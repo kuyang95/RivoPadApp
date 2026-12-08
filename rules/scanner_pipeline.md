@@ -1,6 +1,6 @@
 # 문서 스캔 파이프라인 (자체 스캐너, Android 패리티)
 
-점검일 2026-11-04 · 기준 코드 `0138337d` + 작업 트리 (Debug 실측 기록과 계측 경로)
+점검일 2026-12-08 · 기준 코드 `7ec8c3bc` + 작업 트리 (바로 읽기 확대 재인식)
 
 VisionKit `VNDocumentCameraViewController` 를 쓰지 않고 Android VisionCraft 와 **같은 모델·같은 수치** 로 동작하는 자체 스캐너. 코드는 `shortcuts_example/DocumentScan/CustomScanner/`. 목표는 Android 문서 [scanner_pipeline.md](../../../AndroidProject/VisionCraft/rules/scanner_pipeline.md) 의 Step 0-5 결과를 iPad 에서 재현하는 것 (`Tools/ScannerParity/` 로 결과 비교).
 
@@ -70,7 +70,7 @@ AVCaptureSession(.photo, builtInWideAngleCamera, continuousAutoFocus)      Local
 
 ## OCR / 교정
 
-- 엔진: `OCRService.swift` · `OCRService` (actor) — ML Kit `TextRecognizer(options: KoreanTextRecognizerOptions())` 를 프로세스 수명 동안 1개 재사용 (Android `OcrEngine` 동일). `recognizeLines(from:minimumTextHeight:)` 는 ML Kit 좌상단 좌표를 Vision 식 좌하단 정규화 박스로 변환해 `OCRRecognizedLine` 반환. 문서 스캔(`DocumentScanRootView`), 실시간 글자 읽기(`MagnifierViewController` + `LiveTextDeduplicator`), VisionLink 원격 OCR/실시간 읽기, `OCRIntent` 모두 이 경로.
+- 엔진: `OCRService.swift` · `OCRService` (actor) — ML Kit `TextRecognizer(options: KoreanTextRecognizerOptions())` 를 프로세스 수명 동안 1개 재사용 (Android `OcrEngine` 동일). `recognizeLines(from:minimumTextHeight:)` 는 ML Kit 좌상단 좌표를 Vision 식 좌하단 정규화 박스로 변환해 `OCRRecognizedLine` 반환. 문서 스캔(`DocumentScanRootView`), VisionLink 원격 OCR/실시간 읽기, `OCRIntent` 모두 이 경로. 홈 카메라 바로 읽기는 `MagnifierViewController`에서 별도 한국어 ML Kit 인식기로 보이는 영역을 처리하고 `LiveTextDeduplicator`로 낭독 여부를 정한다. 글자 영역이 프레임의 절반 너비·높이 안에 들어오고 단어 상자 높이 중앙값이 18px 미만이거나 한 글자만 인식되면, 주변 영역을 2배 확대해 한 번 더 인식한다. 별도로 높이 24px 미만의 금액·백분율·소수 표기 줄은 합친 영역을 최대 4배(긴 변 최대 2048px)로 재인식하고 표기 일치 여부를 확인한다.
 - 교정: `OCRCorrectionService.swift` · `GeminiOCRCorrectionService.correct(image:originalText:isEnabled:)` — `settings.ocrAutoCorrection.v1` 켜진 경우만, 이미지+원문을 Gemini `gemini-2.5-flash-lite` (temp 0.1, 16_384 토큰)에 보내고 `OCRCorrectionPolicy.acceptedText` 가 줄 수·숫자/URL 등 보호 토큰·래퍼 추가 여부를 검사해 통과한 것만 채택. 실패/거부 시 원문 유지. 프롬프트는 [gemini_ai.md](gemini_ai.md).
 - 결과 화면 `OCRResultView`/`OCRResultViewModel`: `OCRSpatialIndex` 로 박스 탐색, 문서 Q&A 는 로컬 LLM 스트리밍.
 

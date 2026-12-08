@@ -45,13 +45,6 @@ nonisolated struct LiveTextOCRQuality:
                     || below16Percentage >= 25
             )
     }
-
-    /// 안드로이드는 저품질 프레임에서도 중립 문구만 보여 준다.
-    /// 여기서는 정말 글자가 작아 안내가 필요한 구간만 따로 구분해,
-    /// 임계선 근처(12~18px)에서 사용자를 탓하지 않도록 한다.
-    var needsCloserGuidance: Bool {
-        elementCount >= 8 && medianGlyphHeight < 12
-    }
 }
 
 nonisolated enum LiveTextAnnouncementDisposition:
@@ -78,8 +71,11 @@ nonisolated struct LiveTextAnnouncementDecision:
 
 nonisolated struct LiveTextDeduplicator: Sendable {
     private var candidateText: String?
+    private var pendingNumericText: String?
+    private var previousSmallText: String?
     private var candidateStableCount = 0
     private var lastSpokenText = ""
+    private var lastSpokenSeenAt: TimeInterval?
     private var lastSpokenAt: TimeInterval = 0
     private var sceneAnchorText = ""
     private var sceneAnchorAt: TimeInterval = 0
@@ -89,10 +85,23 @@ nonisolated struct LiveTextDeduplicator: Sendable {
         _ rawText: String,
         quality: LiveTextOCRQuality,
         now: TimeInterval,
-        isSpeaking: Bool
+        isSpeaking: Bool,
+        fromCrop: Bool = false,
+        numbersUnclear: Bool = false
     ) -> LiveTextAnnouncementDecision {
+        if numbersUnclear {
+            candidateText = nil
+            candidateStableCount = 0
+            pendingNumericText = nil
+            previousSmallText = nil
+            consecutiveNoTextFrames = 0
+            return LiveTextAnnouncementDecision(disposition: .lowQuality, text: "", reason: "unclear_number", similarity: nil)
+        }
         let normalized = Self.normalize(rawText)
-        guard normalized.count >= Self.minimumTextLength else {
+        let singleDigit = normalized.count == 1 && normalized.first?.wholeNumberValue != nil
+        guard singleDigit || normalized.count >= Self.minimumTextLength else {
+            pendingNumericText = nil
+            previousSmallText = nil
             noteNoTextFrame()
             return LiveTextAnnouncementDecision(
                 disposition: .noText,
@@ -103,19 +112,32 @@ nonisolated struct LiveTextDeduplicator: Sendable {
         }
         consecutiveNoTextFrames = 0
 
-        guard !quality.isLowForSpeech
-                || Self.isUsableDenseRecognition(
-                    normalized,
-                    quality: quality
-                ) else {
-            return LiveTextAnnouncementDecision(
-                disposition: .lowQuality,
-                text: normalized,
-                reason: "low_ocr_quality",
-                similarity: nil
-            )
+        let numericChange = Self.hasChangedNumber(lastSpokenText, normalized)
+        let confirmedNumber = numericChange && pendingNumericText == normalized
+        pendingNumericText = numericChange ? normalized : nil
+        let previous = previousSmallText
+        if singleDigit || fromCrop || (quality.isLowForSpeech && !Self.isUsableDenseRecognition(normalized, quality: quality)) {
+            previousSmallText = normalized
+            if previous != normalized {
+                return LiveTextAnnouncementDecision(
+                    disposition: singleDigit || previous == nil || numericChange ? .checking : .lowQuality,
+                    text: normalized,
+                    reason: "waiting_for_repeat_small_text",
+                    similarity: nil
+                )
+            }
+        } else {
+            previousSmallText = nil
         }
 
+        if numericChange && !confirmedNumber {
+            return LiveTextAnnouncementDecision(disposition: .checking, text: normalized,
+                                                reason: "checking_number_change", similarity: nil)
+        }
+        if confirmedNumber || previous == normalized {
+            candidateText = normalized
+            candidateStableCount = 1
+        }
         let previousCandidate = candidateText
         let candidateSimilarity = previousCandidate.map {
             Self.sceneSimilarity($0, normalized)
@@ -161,7 +183,9 @@ nonisolated struct LiveTextDeduplicator: Sendable {
             )
         }
 
-        let decision = speechDecision(
+        let decision = confirmedNumber
+            ? LiveTextAnnouncementDecision(disposition: .announce, text: stableText, reason: "changed_number", similarity: nil)
+            : speechDecision(
             stableText,
             quality: quality,
             now: now,
@@ -172,6 +196,7 @@ nonisolated struct LiveTextDeduplicator: Sendable {
         }
 
         lastSpokenText = stableText
+        lastSpokenSeenAt = now
         lastSpokenAt = now
         let spokenText = String(
             stableText.prefix(Self.maximumSpokenCharacters)
@@ -190,13 +215,25 @@ nonisolated struct LiveTextDeduplicator: Sendable {
     }
 
     mutating func reset() {
+        pendingNumericText = nil
+        previousSmallText = nil
         candidateText = nil
         candidateStableCount = 0
         lastSpokenText = ""
+        lastSpokenSeenAt = nil
         lastSpokenAt = 0
         sceneAnchorText = ""
         sceneAnchorAt = 0
         consecutiveNoTextFrames = 0
+    }
+
+    private static func hasChangedNumber(_ previous: String, _ current: String) -> Bool {
+        let a = previous.filter { !$0.isWhitespace }
+        let b = current.filter { !$0.isWhitespace }
+        guard a != b, a.contains(where: \.isNumber), b.contains(where: \.isNumber) else { return false }
+        let pattern = #"[0-9]+(?:[.,][0-9]+)*"#
+        return a.replacingOccurrences(of: pattern, with: "#", options: .regularExpression)
+            == b.replacingOccurrences(of: pattern, with: "#", options: .regularExpression)
     }
 
     static func shouldAnnounce(
@@ -211,6 +248,7 @@ nonisolated struct LiveTextDeduplicator: Sendable {
         guard !previous.isEmpty else {
             return true
         }
+        if hasChangedNumber(previous, candidate) { return true }
         return sceneSimilarity(
             previous,
             candidate
@@ -248,11 +286,12 @@ nonisolated struct LiveTextDeduplicator: Sendable {
                 0,
                 now - sceneAnchorAt
             )
-            if elapsed < Self.sceneAnchorSuppression,
+            if elapsed < Self.sceneLeftInterval,
                isSameSceneAsAnchor(
                    text,
                    quality: quality
                ) {
+                sceneAnchorAt = now
                 let similarity = Self.sceneSimilarity(
                     sceneAnchorText,
                     text
@@ -282,26 +321,20 @@ nonisolated struct LiveTextDeduplicator: Sendable {
             lastSpokenText,
             text
         )
-        if match.value
-            >= Self.spokenDuplicateThreshold {
-            return suppressed(
-                text,
-                reason: "duplicate_threshold",
-                similarity: match.value
-            )
-        }
         if isSpeaking,
            match.value
             >= Self.speakingSceneMatchThreshold {
+            lastSpokenSeenAt = now
             return suppressed(
                 text,
                 reason: "same_scene_while_speaking",
                 similarity: match.value
             )
         }
-        if elapsed < Self.sceneRepeatSuppression,
+        if let lastSeen = lastSpokenSeenAt, now - lastSeen < Self.sceneLeftInterval,
            match.value
             >= Self.sceneRepeatMatchThreshold {
+            lastSpokenSeenAt = now
             return suppressed(
                 text,
                 reason: "same_scene_cooldown",
@@ -399,6 +432,7 @@ nonisolated struct LiveTextDeduplicator: Sendable {
         candidateStableCount = 0
         sceneAnchorText = ""
         sceneAnchorAt = 0
+        lastSpokenSeenAt = nil
         consecutiveNoTextFrames = 0
     }
 
@@ -627,10 +661,9 @@ nonisolated struct LiveTextDeduplicator: Sendable {
     private static let spokenDuplicateThreshold = 0.82
     private static let recentTextMatchThreshold = 0.58
     private static let minimumSpeakInterval: TimeInterval = 3
-    private static let sceneRepeatSuppression: TimeInterval = 12
+    private static let sceneLeftInterval: TimeInterval = 5
     private static let sceneRepeatMatchThreshold = 0.70
     private static let speakingSceneMatchThreshold = 0.58
-    private static let sceneAnchorSuppression: TimeInterval = 30
     private static let sceneAnchorMatchThreshold = 0.70
     private static let sceneAnchorContainmentThreshold = 0.46
     private static let partialSceneContainmentThreshold = 0.22
@@ -643,6 +676,52 @@ nonisolated struct LiveTextDeduplicator: Sendable {
     private static let noTextResetFrames = 3
     private static let maximumSpokenCharacters = 500
     private static let similarityMaximumCharacters = 240
+}
+
+nonisolated enum LiveTextRetry {
+    private static var amountPattern: Regex<Substring> {
+        /(?:[-+−]?[$₩¥€£] *[-+−]?[0-9]+(?:[.,][0-9]+)*|[-+−]?[0-9]+(?:[.,][0-9]+)* *(?:[%％원엔]|달러)|[-+−]?[0-9]+[.,][0-9]+(?:[.,][0-9]+)*)/
+    }
+
+    static func amounts(in text: String) -> [String] {
+        text.matches(of: amountPattern).map { String($0.output).filter { !$0.isWhitespace } }
+    }
+
+    static func needsCloserView(_ text: String, height: CGFloat) -> Bool {
+        height < 14 && amounts(in: text).contains { $0.wholeMatch(of: /[-+−]?[0-9]{2,}[%％]/) != nil }
+    }
+
+    static func maskingAmounts(in text: String, with replacement: String) -> String {
+        text.replacing(amountPattern, with: replacement)
+    }
+
+    static func crop(in size: CGSize, bounds: CGRect, text: String, heights: [Double]) -> CGRect? {
+        let half = CGSize(width: floor(size.width / 2), height: floor(size.height / 2))
+        guard !bounds.isEmpty, bounds.width + 4 <= half.width, bounds.height + 4 <= half.height else { return nil }
+        let quality = LiveTextDeduplicator.quality(elementPixelHeights: heights)
+        guard text.trimmingCharacters(in: .whitespacesAndNewlines).count < 2 ||
+                (quality.elementCount > 0 && quality.medianGlyphHeight < 18) else { return nil }
+        return CGRect(x: min(max(0, floor(bounds.midX - half.width / 2)), size.width - half.width),
+                      y: min(max(0, floor(bounds.midY - half.height / 2)), size.height - half.height),
+                      width: half.width, height: half.height)
+    }
+
+    static func addsDetail(original: String, enlarged: String) -> Bool {
+        guard amounts(in: original) == amounts(in: enlarged) else { return false }
+        let old = original.filter { $0.isLetter || $0.isNumber }
+        let new = enlarged.filter { $0.isLetter || $0.isNumber }
+        guard new.count > old.count else { return false }
+        if old.count < 2 {
+            return new.count >= 4 && (!old.contains(where: \.isNumber) || new.contains(old))
+        }
+        let originalNumbers = original.ranges(of: /[0-9]+(?:[.,][0-9]+)*/).map { original[$0] }
+        let enlargedNumbers = enlarged.ranges(of: /[0-9]+(?:[.,][0-9]+)*/).map { enlarged[$0] }
+        guard originalNumbers.allSatisfy(enlargedNumbers.contains) else { return false }
+        // Keep every recognized letter and digit in order when accepting a fuller reading.
+        var remaining = old[...]
+        for character in new where remaining.first == character { remaining = remaining.dropFirst() }
+        return remaining.isEmpty
+    }
 }
 
 nonisolated enum MagnifierFilter: Int, CaseIterable, Sendable {
@@ -990,6 +1069,7 @@ final class MagnifierViewController:
     private var liveFrameCameraPosition:
         AVCaptureDevice.Position = .back
     private var livePreviewSize: CGSize = .zero
+    private var lastCloserHintAt: TimeInterval?
     private var liveTextDeduplicator =
         LiveTextDeduplicator()
     private let liveOCRInterval: CFTimeInterval = 1
@@ -2738,8 +2818,40 @@ final class MagnifierViewController:
         }
 
         do {
-            let result = try liveTextRecognizer
-                .results(in: visible.image)
+            var result = try liveTextRecognizer.results(in: visible.image)
+            let elements = result.blocks.flatMap(\.lines).flatMap(\.elements)
+            let bounds = result.blocks.reduce(CGRect.null) { $0.union($1.frame) }
+            var fromCrop = false
+            var numbersUnclear = false
+            let numberLines = result.blocks.flatMap(\.lines).filter {
+                $0.frame.height < 24 && !LiveTextRetry.amounts(in: $0.text).isEmpty
+            }
+            let verifying = !numberLines.isEmpty
+            let crop: CGRect?
+            if verifying {
+                let numberBounds = numberLines.reduce(CGRect.null) { $0.union($1.frame) }
+                crop = numberBounds.insetBy(dx: -12, dy: -8).integral
+                    .intersection(CGRect(origin: .zero, size: visible.cropSize))
+            } else {
+                crop = LiveTextRetry.crop(in: visible.cropSize, bounds: bounds, text: result.text,
+                                          heights: elements.map { Double($0.frame.height) })
+            }
+            if let crop, !crop.isEmpty, let region = visible.pixels.cropping(to: crop) {
+                let scale = verifying ? min(4, 2048 / max(crop.width, crop.height)) : 2
+                let enlarged = CIImage(cgImage: region).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+                if numberLines.contains(where: { LiveTextRetry.needsCloserView($0.text, height: $0.frame.height) }) {
+                    numbersUnclear = true
+                } else if let bitmap = liveOCRRenderContext.createCGImage(enlarged, from: enlarged.extent),
+                   let retry = try? liveTextRecognizer.results(in: VisionImage(image: UIImage(cgImage: bitmap))) {
+                    if verifying {
+                        let expected = numberLines.flatMap { LiveTextRetry.amounts(in: $0.text) }
+                        numbersUnclear = expected != LiveTextRetry.amounts(in: retry.text)
+                    } else if LiveTextRetry.addsDetail(original: result.text, enlarged: retry.text) {
+                        result = retry
+                        fromCrop = true
+                    }
+                } else { numbersUnclear = verifying }
+            } else { numbersUnclear = verifying }
             let elementHeights = result.blocks
                 .flatMap(\.lines)
                 .flatMap(\.elements)
@@ -2760,9 +2872,14 @@ final class MagnifierViewController:
                 result.text
             )
 
+            let recognizedText = result.text
+            let unclear = numbersUnclear
+            let usedCrop = fromCrop
             DispatchQueue.main.async { [weak self] in
                 self?.publishLiveText(
-                    result.text,
+                    recognizedText,
+                    fromCrop: usedCrop,
+                    numbersUnclear: unclear,
                     quality: quality,
                     requestID: requestID
                 )
@@ -2789,7 +2906,7 @@ final class MagnifierViewController:
     private func makeVisibleVisionImage(
         pixelBuffer: CVPixelBuffer,
         context: LiveOCRFrameContext
-    ) -> (image: VisionImage, cropSize: CGSize)? {
+    ) -> (image: VisionImage, pixels: CGImage, cropSize: CGSize)? {
         let oriented = CIImage(cvPixelBuffer: pixelBuffer)
             .oriented(
                 Self.exifOrientation(
@@ -2814,7 +2931,7 @@ final class MagnifierViewController:
             image: UIImage(cgImage: cgImage)
         )
         image.orientation = .up
-        return (image, cropRect.size)
+        return (image, cgImage, cropRect.size)
     }
 
     private static func visibleCropRect(
@@ -2875,6 +2992,8 @@ final class MagnifierViewController:
 
     private func publishLiveText(
         _ text: String,
+        fromCrop: Bool,
+        numbersUnclear: Bool,
         quality: LiveTextOCRQuality,
         requestID: UInt64
     ) {
@@ -2885,7 +3004,9 @@ final class MagnifierViewController:
             trimmed,
             quality: quality,
             now: CACurrentMediaTime(),
-            isSpeaking: tts.isSpeaking
+            isSpeaking: tts.isSpeaking,
+            fromCrop: fromCrop,
+            numbersUnclear: numbersUnclear
         )
         let disposition: String
         switch decision.disposition {
@@ -2918,12 +3039,20 @@ final class MagnifierViewController:
 
         switch decision.disposition {
         case .lowQuality:
-            statusLabel.text =
-                AppLocalization.string(
-                    quality.needsCloserGuidance
-                    ? "글자가 작아 더 가까이 비춰 주세요"
-                    : "글자를 찾는 중입니다."
-                )
+            let closer = AppLocalization.string("글자가 작아 더 가까이 비춰 주세요")
+            let hint: String
+            if numbersUnclear {
+                let safe = LiveTextRetry.maskingAmounts(in: trimmed, with: AppLocalization.string("숫자 확인 필요"))
+                hint = String(safe.prefix(500)) + ". " + closer
+            } else {
+                hint = closer
+            }
+            statusLabel.text = hint
+            let now = CACurrentMediaTime()
+            if isCameraScreenVisible, !tts.isSpeaking, now - (lastCloserHintAt ?? -.infinity) >= 10 {
+                lastCloserHintAt = now
+                tts.speakFeedback(hint)
+            }
         case .checking:
             statusLabel.text =
                 AppLocalization.format(
