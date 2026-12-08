@@ -1208,7 +1208,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     }
 
     private func updateFullscreenOrientation(_ view: WKWebView) {
-        guard view === webView else { return }
+        guard !googleSessionClosed, view === webView else { return }
         switch view.fullscreenState {
         case .enteringFullscreen, .inFullscreen:
             guard fullscreenScene == nil, let scene = view.window?.windowScene else { return }

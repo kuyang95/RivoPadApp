@@ -285,20 +285,23 @@ enum EasyYouTubePage {
         if(exit)Promise.resolve(exit.call(document)).catch(()=>{});
       };
       const fullscreenChanged=()=>{
-        if(!closed && !document.fullscreenElement && !document.webkitFullscreenElement)fullscreen.focus({preventScroll:true});
+        if(!closed && !document.fullscreenElement && !document.webkitFullscreenElement) {
+          const target=fullscreen.disabled?(openOriginal.hidden?main:openOriginal):fullscreen;
+          target.focus({preventScroll:true});
+        }
       };
       for(const event of ['fullscreenchange','webkitfullscreenchange'])screen.addEventListener(event,fullscreenChanged);
       fullscreen.onclick=async()=>{
         if(!ready || closed)return;
-        const wasPlaying=[1,3].includes(player.getPlayerState());
+        const entryState=player.getPlayerState();
         try{
           await (screen.requestFullscreen||screen.webkitRequestFullscreen).call(screen);
         }catch(_){if(!closed)say('전체화면으로 전환할 수 없어요.');return;}
         if(!ready || closed){exitFailedFullscreen();return;}
-        if(wasPlaying && !contentInactive() && document.visibilityState==='visible' &&
-           (document.fullscreenElement||document.webkitFullscreenElement) && player.getPlayerState()===2){
-          player.playVideo();
-        }
+        if(contentInactive() || document.visibilityState!=='visible' || !(document.fullscreenElement||document.webkitFullscreenElement))return;
+        const state=player.getPlayerState();
+        if([1,3].includes(entryState) && state===2)player.playVideo();
+        else if(entryState===2 && [1,3].includes(state))player.pauseVideo();
       };
       const openOriginal=element('a',{target:'_blank',rel:'noopener',hidden:''},[__RIVO_YOUTUBE_ORIGINAL__]);
       openOriginal.href='https://m.youtube.com/watch?v='+videoId+'#rivo-original';
