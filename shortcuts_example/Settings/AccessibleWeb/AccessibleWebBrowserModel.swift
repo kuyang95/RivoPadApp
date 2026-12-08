@@ -1217,7 +1217,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
             case .portraitUpsideDown: previousSceneOrientation = .portraitUpsideDown
             case .landscapeLeft: previousSceneOrientation = .landscapeLeft
             case .landscapeRight: previousSceneOrientation = .landscapeRight
-            default: previousSceneOrientation = .all
+            default: return
             }
             fullscreenScene = scene
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape))

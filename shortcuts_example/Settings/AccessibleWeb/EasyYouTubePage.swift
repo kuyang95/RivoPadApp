@@ -268,7 +268,7 @@ enum EasyYouTubePage {
       const comments=element('div',{id:'comments',class:'comments'});
       const commentStatus=element('p',{id:'comment-status',role:'status','aria-live':'polite'},['댓글을 불러오는 중…']);
       const more=element('button',{id:'more-comments',hidden:''},['댓글 더 보기']);
-      const fullscreen=element('button',{id:'fullscreen',type:'button','aria-label':'전체화면',title:'전체화면'});
+      const fullscreen=element('button',{id:'fullscreen',type:'button',disabled:'','aria-label':'전체화면',title:'전체화면'});
       const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
       icon.setAttribute('viewBox','0 0 24 24');
       icon.setAttribute('aria-hidden','true');
@@ -279,19 +279,26 @@ enum EasyYouTubePage {
       fullscreen.appendChild(icon);
       const timeline=element('div',{class:'timeline'},[seek,speed,fullscreen,time]);
       main.append(screen,heading,timeline,status);
+      const exitFailedFullscreen=()=>{
+        if((document.fullscreenElement||document.webkitFullscreenElement)!==host)return;
+        const exit=document.exitFullscreen||document.webkitExitFullscreen;
+        if(exit)Promise.resolve(exit.call(document)).catch(()=>{});
+      };
       const fullscreenChanged=()=>{
         if(!closed && !document.fullscreenElement && !document.webkitFullscreenElement)fullscreen.focus({preventScroll:true});
       };
       for(const event of ['fullscreenchange','webkitfullscreenchange'])screen.addEventListener(event,fullscreenChanged);
       fullscreen.onclick=async()=>{
+        if(!ready || closed)return;
+        const wasPlaying=[1,3].includes(player.getPlayerState());
         try{
-          const wasPlaying=ready && [1,3].includes(player.getPlayerState());
           await (screen.requestFullscreen||screen.webkitRequestFullscreen).call(screen);
-          if(wasPlaying && !closed && !contentInactive() && document.visibilityState==='visible' &&
-             (document.fullscreenElement||document.webkitFullscreenElement) && player.getPlayerState()===2){
-            player.playVideo();
-          }
-        }catch(_){say('전체화면으로 전환할 수 없어요.');}
+        }catch(_){if(!closed)say('전체화면으로 전환할 수 없어요.');return;}
+        if(!ready || closed){exitFailedFullscreen();return;}
+        if(wasPlaying && !contentInactive() && document.visibilityState==='visible' &&
+           (document.fullscreenElement||document.webkitFullscreenElement) && player.getPlayerState()===2){
+          player.playVideo();
+        }
       };
       const openOriginal=element('a',{target:'_blank',rel:'noopener',hidden:''},[__RIVO_YOUTUBE_ORIGINAL__]);
       openOriginal.href='https://m.youtube.com/watch?v='+videoId+'#rivo-original';
@@ -454,7 +461,7 @@ enum EasyYouTubePage {
         player=new YT.Player(target,{width:'100%',height:'100%',videoId,
           playerVars:{autoplay:autoplay&&!contentInactive()?1:0,controls:0,start:Number.isFinite(startSeconds)?Math.floor(Math.max(0,startSeconds)):0,playsinline:1,enablejsapi:1,origin:location.origin,hl:'ko',cc_load_policy:0},
           events:{
-            onReady:event=>{if(closed){event.target.destroy();return;}ready=true;host.removeAttribute('data-rivo-player-preparing');activePlayer=event.target;applyDefaultCaptionsOff(event.target);speed.disabled=false;
+            onReady:event=>{if(closed){event.target.destroy();return;}ready=true;host.removeAttribute('data-rivo-player-preparing');activePlayer=event.target;applyDefaultCaptionsOff(event.target);fullscreen.disabled=speed.disabled=false;
               const frame=event.target.getIframe();frame.title=title||'YouTube 동영상';frame.setAttribute('allow','autoplay; encrypted-media; picture-in-picture; fullscreen');frame.removeAttribute('aria-hidden');frame.setAttribute('tabindex','0');
               if(autoplay&&!contentInactive())event.target.playVideo?.();say('');update();},
             onStateChange:event=>{if(closed)return;
@@ -463,7 +470,7 @@ enum EasyYouTubePage {
             onApiChange:event=>{applyDefaultCaptionsOff(event.target||player);},
             onPlaybackRateChange:event=>{if(!closed)updateSpeed(event.data);},
             onAutoplayBlocked:()=>{if(!closed){host.removeAttribute('data-rivo-player-preparing');say('동영상을 눌러 재생해 주세요.');}},
-            onError:event=>{if(closed)return;ready=false;openOriginal.hidden=!(event.data===101||event.data===150);host.removeAttribute('data-rivo-player-preparing');speed.disabled=true;if(speedDialog.open)speedDialog.close();seek.disabled=true;say(`영상을 재생할 수 없어요. 오류 ${event.data}. 이전 화면에서 다른 영상을 선택해 주세요.`);}
+            onError:event=>{if(closed)return;ready=false;fullscreen.disabled=true;exitFailedFullscreen();openOriginal.hidden=!(event.data===101||event.data===150);host.removeAttribute('data-rivo-player-preparing');speed.disabled=true;if(speedDialog.open)speedDialog.close();seek.disabled=true;say(`영상을 재생할 수 없어요. 오류 ${event.data}. 이전 화면에서 다른 영상을 선택해 주세요.`);}
           }});
         timer=setInterval(update,500);updateDetails();
       }catch(error){close();throw error;}
