@@ -180,6 +180,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         view.evaluateJavaScript("window.__rivoYouTubePrototype?.setActive(false)", completionHandler: nil)
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = Self.youtubeStore
+        configuration.preferences.isElementFullscreenEnabled = true
         configuration.defaultWebpagePreferences.preferredContentMode = .mobile
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
@@ -269,6 +270,8 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     private var windows: [WKWebView] = []
     private var launcherSwipes: [ObjectIdentifier: LauncherWebPageSwipe] = [:]
     func launcherSwipe(for view: WKWebView) -> LauncherWebPageSwipe? { launcherSwipes[ObjectIdentifier(view)] }
+    private weak var fullscreenScene: UIWindowScene?
+    private var previousSceneOrientation: UIInterfaceOrientationMask = .all
     private var observations: [NSKeyValueObservation] = []
     private static let browserStoreIdentifier = UUID(uuidString: "382B897A-44FB-49CB-9A93-FCDA0D815DB1")!
     static var sharedBrowserDataStore: WKWebsiteDataStore { WKWebsiteDataStore(forIdentifier: browserStoreIdentifier) }
@@ -712,6 +715,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         let configuration = easyMail ? Self.mailConfiguration(EasyMailPage.storeIdentifier) : WKWebViewConfiguration()
         // Widgets and standalone screens share login; document viewers retain their own stores.
         if easyYouTube {
+            configuration.preferences.isElementFullscreenEnabled = true
             configuration.websiteDataStore = Self.youtubeStore
         } else if !easyMail {
             configuration.websiteDataStore = Self.sharedBrowserDataStore
@@ -1103,6 +1107,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         }
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = Self.youtubeStore
+        configuration.preferences.isElementFullscreenEnabled = true
         configuration.defaultWebpagePreferences.preferredContentMode = .mobile
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
@@ -1178,6 +1183,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     }
 
     func shutdown() {
+        restoreFullscreenOrientation()
         clearHomeSurface()
         mailRouteGeneration += 1
         preparedMailFolder = nil
@@ -1195,7 +1201,35 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         }
     }
 
+    private func restoreFullscreenOrientation() {
+        guard let scene = fullscreenScene else { return }
+        fullscreenScene = nil
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: previousSceneOrientation))
+    }
+
+    private func updateFullscreenOrientation(_ view: WKWebView) {
+        guard view === webView else { return }
+        switch view.fullscreenState {
+        case .enteringFullscreen, .inFullscreen:
+            guard fullscreenScene == nil, let scene = view.window?.windowScene else { return }
+            switch scene.interfaceOrientation {
+            case .portrait: previousSceneOrientation = .portrait
+            case .portraitUpsideDown: previousSceneOrientation = .portraitUpsideDown
+            case .landscapeLeft: previousSceneOrientation = .landscapeLeft
+            case .landscapeRight: previousSceneOrientation = .landscapeRight
+            default: previousSceneOrientation = .all
+            }
+            fullscreenScene = scene
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape))
+        case .notInFullscreen:
+            restoreFullscreenOrientation()
+        default:
+            break
+        }
+    }
+
     private func observeActiveWindow() {
+        restoreFullscreenOrientation()
         observations.removeAll()
         // WebKit callbacks can occur while SwiftUI is updating the hierarchy.
         let update: (WKWebView) -> Void = { [weak self] view in
@@ -1211,6 +1245,11 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
             webView.observe(\.isLoading, options: [.new]) { view, _ in update(view) }
         ]
         if easyYouTube {
+            observations.append(webView.observe(\.fullscreenState, options: [.new]) { [weak self] view, _ in
+                DispatchQueue.main.async { [weak self, weak view] in
+                    if let view { self?.updateFullscreenOrientation(view) }
+                }
+            })
             observations.append(webView.observe(\.estimatedProgress, options: [.new]) { view, _ in update(view) })
         }
         syncState()
