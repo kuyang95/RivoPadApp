@@ -76,10 +76,18 @@ enum MailAccounts {
                 $0.address.caseInsensitiveCompare(address) == .orderedSame
         }) { return account }
         let account = MailAccount(id: UUID().uuidString, provider: provider, address: address)
-        UserDefaults.standard.set((accounts + [account]).map {
+        save(accounts + [account])
+        return account
+    }
+
+    static func remove(store: UUID) {
+        save(all().filter { $0.storeIdentifier != store })
+    }
+
+    private static func save(_ accounts: [MailAccount]) {
+        UserDefaults.standard.set(accounts.map {
             ["id": $0.id, "provider": $0.provider.id, "address": $0.address, "home": $0.provider.home]
         }, forKey: "easyMail.accounts")
-        return account
     }
 }
 

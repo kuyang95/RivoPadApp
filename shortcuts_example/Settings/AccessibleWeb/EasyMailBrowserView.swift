@@ -10,6 +10,7 @@ struct EasyMailBrowserView: View {
     let showsInboxBackButton: Bool
     let contentActive: Bool
     @Environment(\.openURL) private var openURL
+    @ObservedObject private var logout = MailWebLogout.shared
     @State private var address = ""
     @State private var retryProvider: EasyMailProvider?
     @State private var custom = ""
@@ -31,6 +32,22 @@ struct EasyMailBrowserView: View {
                                  contentActive: contentActive, accountID: $inboxAccountID, folder: $inboxFolder,
                                  scrollID: $inboxScrollID, lastMessageID: $lastMessageID,
                                  searchOpen: $inboxSearchOpen, search: $inboxSearch)
+                    .onChange(of: browser.mailAccounts.map { logout.version($0.storeIdentifier) }, initial: true) { _, _ in
+                        browser.restoreMail()
+                        if let id = inboxAccountID, !browser.mailAccounts.contains(where: { $0.id == id }) {
+                            inboxAccountID = nil
+                            inboxFolder = .inbox
+                            inboxScrollID = nil
+                            lastMessageID = nil
+                        }
+                        if browser.mailAccounts.isEmpty {
+                            address = ""
+                            retryProvider = nil
+                            inboxSearchOpen = false
+                            inboxSearch = ""
+                            browser.showMailStart()
+                        }
+                    }
             } else if browser.mailStart {
                 if browser.mailDirectConnection { NaverConnectedMailView(browser: browser, onBack: back) }
                 else if browser.mailPasswordRequired {

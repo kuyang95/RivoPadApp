@@ -2,7 +2,7 @@ import Combine
 import Foundation
 import WebKit
 
-/// Ends sessions in Rivo's selected web data store and retains registered accounts.
+/// Signs out and removes the mail accounts sharing the selected web data store.
 @MainActor
 final class MailWebLogout: ObservableObject {
     static let shared = MailWebLogout()
@@ -19,6 +19,7 @@ final class MailWebLogout: ObservableObject {
         let store = identifier == EasyYouTubePage.storeIdentifier
             ? GoogleWebSession.store : WKWebsiteDataStore(forIdentifier: identifier)
         await store.removeData(ofTypes: [WKWebsiteDataTypeCookies], modifiedSince: .distantPast)
+        MailAccounts.remove(store: identifier)
         versions[identifier] = version(identifier) + 1
         if identifier == EasyYouTubePage.storeIdentifier {
             GoogleWebSession.shared.update(youtube: false, value: false)
