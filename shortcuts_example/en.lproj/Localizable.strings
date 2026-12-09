@@ -2884,6 +2884,10 @@
 "즐겨찾기 편집" = "Edit favorites";
 "뉴스 즐겨찾기 편집" = "Edit news favorites";
 "최대 3개" = "Up to 3";
+"선택한 언론사의 기사가 없어요" = "No articles from the selected publishers";
+"언론사" = "Publishers";
+"카테고리" = "Categories";
+"뉴스 편집" = "Edit news";
 
 "리보 데이지" = "Rivo Daisy";
 

@@ -55,7 +55,11 @@
         "sokbo": "https://www.khan.co.kr/rss/rssdata/total_news.xml",
         "society": "https://www.khan.co.kr/rss/rssdata/society_news.xml",
         "economy": "https://www.khan.co.kr/rss/rssdata/economy_news.xml",
-        "culture": "https://www.khan.co.kr/rss/rssdata/culture_news.xml"
+        "culture": "https://www.khan.co.kr/rss/rssdata/culture_news.xml",
+        "politics": "https://www.khan.co.kr/rss/rssdata/politic_news.xml",
+        "world": "https://www.khan.co.kr/rss/rssdata/kh_world.xml",
+        "technology": "https://www.khan.co.kr/rss/rssdata/science_news.xml",
+        "sports": "https://www.khan.co.kr/rss/rssdata/kh_sports.xml"
       },
       "reference": "https://www.khan.co.kr/rss/rssdata/total_news.xml"
     },
@@ -580,9 +584,16 @@
       "domains": [
         "mbn.co.kr"
       ],
-      "coverage": "정치",
+      "coverage": "섹션",
       "feeds": {
-        "sokbo": "https://www.mbn.co.kr/rss/politics/"
+        "society": "https://www.mbn.co.kr/rss/society/",
+        "economy": "https://www.mbn.co.kr/rss/economy/",
+        "culture": "https://www.mbn.co.kr/rss/culture/",
+        "politics": "https://www.mbn.co.kr/rss/politics/",
+        "world": "https://www.mbn.co.kr/rss/international/",
+        "health": "https://www.mbn.co.kr/rss/health/",
+        "sports": "https://www.mbn.co.kr/rss/sports/",
+        "entertainment": "https://www.mbn.co.kr/rss/enter/"
       },
       "reference": "https://www.mbn.co.kr/rss/politics/"
     },

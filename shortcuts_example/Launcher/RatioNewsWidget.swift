@@ -21,6 +21,10 @@ private nonisolated enum NewsCategory: String, CaseIterable, Sendable {
         case .sports: "스포츠"; case .entertainment: "연예"
     } }
 }
+
+private nonisolated enum NewsEditorTab: Hashable {
+    case categories, publishers
+}
 // Generated from docs/news_publishers.json by tools/generate_news_sources.py.
 private nonisolated enum NewsSource: String, CaseIterable, Codable, Sendable {
     case newsis, sbs, khan, donga, etoday, ohmy, kmib, straight, itdonga, bloter, etnews, zdnet, kormedi, techm, greenpostkorea, koscaj, e2news, todayenergy, housingherald, ebn, newscape, mt, metroseoul, viva100, seoulfn, asiae, chosun_biz, joseilbo, newsprime, labortoday, lawtimes, veritas_a, hangyo, newsfc, kbanker, fins, insjournal, ftoday, insnews, aflnews, ikpnews, mbn, tvchosun, sportschosun, tenasia, rapportian, doctorsnews, docdocdoc, pharmnews, hitnews, nocutnews, dailynk, mediaus, mediatoday, sisaweek, sisajournal, polinews, pressian, journalist, motorgraph, autoherald, seoul, segye, chosun, kado, idomin, daejonilbo, incheonilbo, jnilbo, jjan, jejunews, cctoday, ihalla, yna
@@ -179,7 +183,7 @@ private nonisolated enum NewsSource: String, CaseIterable, Codable, Sendable {
     private var feeds: [String: String] { switch self {
         case .newsis: ["sokbo": "https://www.newsis.com/RSS/sokbo.xml", "society": "https://www.newsis.com/RSS/society.xml", "economy": "https://www.newsis.com/RSS/economy.xml", "culture": "https://www.newsis.com/RSS/culture.xml", "politics": "https://www.newsis.com/RSS/politics.xml", "world": "https://www.newsis.com/RSS/international.xml", "technology": "https://www.newsis.com/RSS/health.xml", "sports": "https://www.newsis.com/RSS/sports.xml", "entertainment": "https://www.newsis.com/RSS/entertain.xml"]
         case .sbs: ["sokbo": "https://news.sbs.co.kr/news/newsflashRssFeed.do?plink=RSSREADER", "society": "https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=03&plink=RSSREADER", "economy": "https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=02&plink=RSSREADER", "culture": "https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=08&plink=RSSREADER", "politics": "https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=01&plink=RSSREADER", "world": "https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=07&plink=RSSREADER", "sports": "https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=09&plink=RSSREADER", "entertainment": "https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=14&plink=RSSREADER"]
-        case .khan: ["sokbo": "https://www.khan.co.kr/rss/rssdata/total_news.xml", "society": "https://www.khan.co.kr/rss/rssdata/society_news.xml", "economy": "https://www.khan.co.kr/rss/rssdata/economy_news.xml", "culture": "https://www.khan.co.kr/rss/rssdata/culture_news.xml"]
+        case .khan: ["sokbo": "https://www.khan.co.kr/rss/rssdata/total_news.xml", "society": "https://www.khan.co.kr/rss/rssdata/society_news.xml", "economy": "https://www.khan.co.kr/rss/rssdata/economy_news.xml", "culture": "https://www.khan.co.kr/rss/rssdata/culture_news.xml", "politics": "https://www.khan.co.kr/rss/rssdata/politic_news.xml", "world": "https://www.khan.co.kr/rss/rssdata/kh_world.xml", "technology": "https://www.khan.co.kr/rss/rssdata/science_news.xml", "sports": "https://www.khan.co.kr/rss/rssdata/kh_sports.xml"]
         case .donga: ["sokbo": "https://rss.donga.com/total.xml", "society": "https://rss.donga.com/national.xml", "economy": "https://rss.donga.com/economy.xml", "culture": "https://rss.donga.com/culture.xml", "politics": "https://rss.donga.com/politics.xml", "world": "https://rss.donga.com/international.xml", "health": "https://rss.donga.com/health.xml", "sports": "https://rss.donga.com/sports.xml", "technology": "https://rss.donga.com/science.xml"]
         case .etoday: ["sokbo": "https://rss.etoday.co.kr/eto/etoday_news_all.xml", "society": "https://rss.etoday.co.kr/eto/society_news.xml", "economy": "https://rss.etoday.co.kr/eto/economy_news.xml", "culture": "https://rss.etoday.co.kr/eto/culture-life_news.xml"]
         case .ohmy: ["sokbo": "https://rss.ohmynews.com/rss/ohmynews.xml", "society": "https://rss.ohmynews.com/rss/society.xml", "economy": "https://rss.ohmynews.com/rss/economy.xml", "culture": "https://rss.ohmynews.com/rss/culture.xml"]
@@ -218,7 +222,7 @@ private nonisolated enum NewsSource: String, CaseIterable, Codable, Sendable {
         case .insnews: ["sokbo": "https://www.insnews.co.kr/rss/allArticle.xml"]
         case .aflnews: ["sokbo": "https://www.aflnews.co.kr/rss/allArticle.xml"]
         case .ikpnews: ["sokbo": "https://www.ikpnews.net/rss/allArticle.xml"]
-        case .mbn: ["sokbo": "https://www.mbn.co.kr/rss/politics/"]
+        case .mbn: ["society": "https://www.mbn.co.kr/rss/society/", "economy": "https://www.mbn.co.kr/rss/economy/", "culture": "https://www.mbn.co.kr/rss/culture/", "politics": "https://www.mbn.co.kr/rss/politics/", "world": "https://www.mbn.co.kr/rss/international/", "health": "https://www.mbn.co.kr/rss/health/", "sports": "https://www.mbn.co.kr/rss/sports/", "entertainment": "https://www.mbn.co.kr/rss/enter/"]
         case .tvchosun: ["sokbo": "https://news.tvchosun.com/site/data/rss/rss.xml"]
         case .sportschosun: ["sokbo": "https://www.sportschosun.com/rss/index_all.htm"]
         case .tenasia: ["sokbo": "https://www.tenasia.co.kr/rss/music/"]
@@ -288,6 +292,10 @@ private nonisolated struct NewsSnapshot: Codable, Sendable {
         prepared.displayedItems = NewsRSSParser.displayOrder(self)
         return prepared
     }
+}
+
+private nonisolated let newsPublishers = NewsSource.allCases.filter { source in
+    NewsCategory.topics.contains { source.feed($0) != nil }
 }
 
 /// Parses only RSS metadata, caps summaries, and rejects document/entity declarations.
@@ -477,7 +485,7 @@ private final class LauncherNewsStore: ObservableObject {
     static let interval: TimeInterval = 2 * 60 * 60
     static let retry: TimeInterval = 5 * 60
     nonisolated static let maxAge: TimeInterval = 24 * 60 * 60
-    @Published var favorites: [NewsCategory] = {
+    @Published private(set) var favorites: [NewsCategory] = {
         let defaults = UserDefaults.standard
         if let saved = defaults.stringArray(forKey: "ratio.news.favorite.topics.v2") {
             return NewsCategory.favorites(saved.compactMap(NewsCategory.init(rawValue:)))
@@ -488,16 +496,40 @@ private final class LauncherNewsStore: ObservableObject {
         defaults.set(migrated.map(\.rawValue), forKey: "ratio.news.favorite.topics.v2")
         return migrated
     }()
-    var topicList: [NewsCategory] { favorites.isEmpty ? NewsCategory.topics : favorites }
+    @Published private(set) var settingsRevision = 0
+    private(set) var excludedPublishers = Set(
+        (UserDefaults.standard.stringArray(forKey: "ratio.news.excluded.publishers.v1") ?? []).compactMap(NewsSource.init(rawValue:))
+    )
+    private var subscribedTopics: [NewsCategory] { favorites.isEmpty ? NewsCategory.topics : favorites }
+    var topicList: [NewsCategory] { subscribedTopics.filter { !sources(for: $0).isEmpty } }
     var topics: Set<NewsCategory> { Set(topicList) }
-    func selectTopics(_ values: [NewsCategory]) {
-        favorites = NewsCategory.favorites(values)
+    private func sources(for category: NewsCategory) -> [NewsSource] {
+        NewsSource.available(category).filter { !excludedPublishers.contains($0) }
+    }
+    func hasSources(for category: NewsCategory) -> Bool {
+        category == .latest ? !topicList.isEmpty : !sources(for: category).isEmpty
+    }
+    func saveSettings(favorites values: [NewsCategory], excludedPublishers excluded: Set<NewsSource>) {
+        let next = NewsCategory.favorites(values)
+        guard next != favorites || excluded != excludedPublishers else { return }
+        if excluded != excludedPublishers {
+            excludedPublishers = excluded
+            UserDefaults.standard.set(excluded.map(\.rawValue).sorted(), forKey: "ratio.news.excluded.publishers.v1")
+            snapshots.removeAll()
+            fetched.removeAll()
+            intervals.removeAll()
+        }
+        favorites = next
         UserDefaults.standard.set(favorites.map(\.rawValue), forKey: "ratio.news.favorite.topics.v2")
         UserDefaults.standard.removeObject(forKey: "ratio.news.selected.topics.v1")
+        settingsRevision += 1
+        aggregateRevision += 1
+        retries.removeAll()
+        errors.removeAll()
         latestInputs = []
-        snapshots[.latest] = nil; errors.remove(.latest)
+        snapshots[.latest] = nil
         Task { await restoreLatest() }
-        LauncherNewsRefresh.topicsChanged()
+        LauncherNewsRefresh.settingsChanged()
     }
     @Published var snapshots: [NewsCategory: NewsSnapshot] = [:]
     @Published var loading: Set<NewsCategory> = []
@@ -508,14 +540,16 @@ private final class LauncherNewsStore: ObservableObject {
     private var aggregateRevision = 0
     private var latestInputs: [UUID] = []
     private var cacheReads: [NewsCategory: Task<NewsSnapshot?, Never>] = [:]
-    private func usable(_ value: NewsSnapshot?) -> NewsSnapshot? {
+    private func usable(_ value: NewsSnapshot?, category: NewsCategory) -> NewsSnapshot? {
         let now = Date.now
         guard let old = value, !old.items.isEmpty, (0..<Self.maxAge).contains(now.timeIntervalSince(old.fetched)) else { return nil }
-        if old.sourceFetched.values.allSatisfy({ (0..<Self.maxAge).contains(now.timeIntervalSince($0)) }) { return old }
-        let times = old.sourceFetched.filter { (0..<Self.maxAge).contains(now.timeIntervalSince($0.value)) }
+        let allowedIDs = Set(sources(for: category).map(\.rawValue))
+        let times = old.sourceFetched.filter { allowedIDs.contains($0.key) && (0..<Self.maxAge).contains(now.timeIntervalSince($0.value)) }
+        let partial = old.partial || times.count < allowedIDs.count
+        if times.count == old.sourceFetched.count && partial == old.partial { return old }
         let items = old.items.filter { times[$0.source.rawValue] != nil }
         guard !items.isEmpty else { return nil }
-        return NewsSnapshot(items: items, fetched: old.fetched, sourceFetched: times, partial: true,
+        return NewsSnapshot(items: items, fetched: old.fetched, sourceFetched: times, partial: partial,
             displayedItems: old.displayedItems.filter { times[$0.source.rawValue] != nil })
     }
     func delay(_ category: NewsCategory) -> TimeInterval {
@@ -529,10 +563,12 @@ private final class LauncherNewsStore: ObservableObject {
         UserDefaults.standard.removeObject(forKey: "ratio.news.cache.sokbo.v4")
     }
     private func restoreLatest() async {
+        let revision = settingsRevision
         for category in topicList {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, settingsRevision == revision else { return }
             await restore(category)
         }
+        guard settingsRevision == revision else { return }
         await rebuildLatest()
     }
     private func rebuildLatest() async {
@@ -542,7 +578,7 @@ private final class LauncherNewsStore: ObservableObject {
         let selected = topics
         let values = topicList.compactMap { topic -> NewsSnapshot? in
             guard let previous = snapshots[topic] else { return nil }
-            let valid = usable(previous)
+            let valid = usable(previous, category: topic)
             if valid?.identity != previous.identity { snapshots[topic] = valid }
             return valid
         }
@@ -571,7 +607,7 @@ private final class LauncherNewsStore: ObservableObject {
     private func restore(_ category: NewsCategory) async {
         guard topics.contains(category), !Task.isCancelled else { return }
         if let old = snapshots[category] {
-            let valid = usable(old)
+            let valid = usable(old, category: category)
             if valid?.identity != old.identity { snapshots[category] = valid }
             if valid == nil { fetched[category] = nil }
             return
@@ -584,7 +620,8 @@ private final class LauncherNewsStore: ObservableObject {
             value = await read.value
             cacheReads[category] = nil
         }
-        guard !Task.isCancelled, topics.contains(category), snapshots[category] == nil, let value = usable(value) else { return }
+        guard !Task.isCancelled, topics.contains(category), snapshots[category] == nil,
+              let value = usable(value, category: category) else { return }
         snapshots[category] = value
         fetched[category] = value.fetched
         intervals[category] = value.partial ? Self.retry : Self.interval
@@ -612,8 +649,8 @@ private final class LauncherNewsStore: ObservableObject {
         return cache.preparedForDisplay()
     }
     private func checkpoint(_ category: NewsCategory, feeds: [(NewsSource, [NewsArticle]?, Date?)],
-        cache: NewsSnapshot?, expected: Int) async -> NewsSnapshot? {
-        guard topics.contains(category) else { return nil }
+        cache: NewsSnapshot?, expected: Int, revision: Int) async -> NewsSnapshot? {
+        guard settingsRevision == revision else { return nil }
         let successes = feeds.filter { $0.1 != nil }
         guard !successes.isEmpty else { return nil }
         var times = cache?.sourceFetched ?? [:]
@@ -632,7 +669,7 @@ private final class LauncherNewsStore: ObservableObject {
             guard let data = try? JSONEncoder().encode(next) else { return nil }
             return (next, data)
         }.value
-        guard !Task.isCancelled, topics.contains(category), let (next, data) = prepared else { return nil }
+        guard !Task.isCancelled, settingsRevision == revision, let (next, data) = prepared else { return nil }
         UserDefaults.standard.set(data, forKey: "ratio.news.cache.\(category.rawValue).v5")
         UserDefaults.standard.removeObject(forKey: "ratio.news.cache.\(category.rawValue).v4")
         snapshots[category] = next
@@ -641,14 +678,16 @@ private final class LauncherNewsStore: ObservableObject {
         return next
     }
     func refresh(_ category: NewsCategory, force: Bool, revalidate: Bool = false) async {
+        let revision = settingsRevision
         if category == .latest {
             await restoreLatest()
             for topic in topicList {
-                guard !Task.isCancelled else { return }
-                if topics.contains(topic) { await refresh(topic, force: force, revalidate: revalidate) }
+                guard !Task.isCancelled, settingsRevision == revision else { return }
+                await refresh(topic, force: force, revalidate: revalidate)
             }
+            guard settingsRevision == revision else { return }
             await rebuildLatest()
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, settingsRevision == revision else { return }
             if snapshots[.latest] == nil && !topics.isEmpty { errors.insert(.latest) } else { errors.remove(.latest) }
             return
         }
@@ -659,18 +698,19 @@ private final class LauncherNewsStore: ObservableObject {
             do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
             if Task.isCancelled || loading.contains(category) { return }
         }
-        guard topics.contains(category), !Task.isCancelled else { return }
+        guard topics.contains(category), !Task.isCancelled, settingsRevision == revision else { return }
+        let cache = usable(snapshots[category], category: category)
+        let available = sources(for: category).sorted {
+            (cache?.sourceFetched[$0.rawValue] ?? .distantPast) < (cache?.sourceFetched[$1.rawValue] ?? .distantPast)
+        }
         if !force && !revalidate {
             if let retry = retries[category], retry > .now { return }
-            if !errors.contains(category), snapshots[category] != nil, let time = fetched[category], (0..<(intervals[category] ?? Self.interval)).contains(Date.now.timeIntervalSince(time)) { return }
+            if !errors.contains(category), let cache, cache.sourceFetched.count == available.count,
+               (0..<(intervals[category] ?? Self.interval)).contains(Date.now.timeIntervalSince(cache.fetched)) { return }
         }
         loading.insert(category); errors.remove(category)
         defer { loading.remove(category) }
         do {
-            let cache = usable(snapshots[category])
-            let available = NewsSource.available(category).sorted {
-                (cache?.sourceFetched[$0.rawValue] ?? .distantPast) < (cache?.sourceFetched[$1.rawValue] ?? .distantPast)
-            }
             let interval = Self.interval
             let mustFetch = force || revalidate
             let fetch: @Sendable (NewsSource) async -> (NewsSource, [NewsArticle]?, Date?) = { source in
@@ -688,20 +728,26 @@ private final class LauncherNewsStore: ObservableObject {
                 var result: [(NewsSource, [NewsArticle]?, Date?)] = []
                 var published = false
                 while let feed = await group.next() {
+                    guard !Task.isCancelled, settingsRevision == revision else { group.cancelAll(); break }
                     result.append(feed)
                     if (!published && cache == nil && result.contains(where: { $0.1 != nil })) || result.count.isMultiple(of: 12) {
-                        if await checkpoint(category, feeds: result, cache: cache, expected: available.count) != nil { published = true }
+                        if await checkpoint(category, feeds: result, cache: cache, expected: available.count, revision: revision) != nil { published = true }
                     }
-                    if !Task.isCancelled, topics.contains(category), let source = sources.next() { group.addTask { await fetch(source) } }
+                    if !Task.isCancelled, settingsRevision == revision, let source = sources.next() { group.addTask { await fetch(source) } }
                 }
                 return result
             }
             try Task.checkCancellation()
-            guard await checkpoint(category, feeds: feeds, cache: cache, expected: available.count) != nil else { throw URLError(.cannotLoadFromNetwork) }
+            guard await checkpoint(category, feeds: feeds, cache: cache, expected: available.count, revision: revision) != nil else {
+                throw URLError(.cannotLoadFromNetwork)
+            }
+            guard settingsRevision == revision else { return }
             retries[category] = nil
 
         } catch {
-            if !Task.isCancelled { errors.insert(category); retries[category] = .now.addingTimeInterval(Self.retry) }
+            if !Task.isCancelled, settingsRevision == revision {
+                errors.insert(category); retries[category] = .now.addingTimeInterval(Self.retry)
+            }
         }
     }
 }
@@ -729,7 +775,7 @@ enum LauncherNewsRefresh {
         }
         return LauncherNewsStore.shared.topics.isEmpty || LauncherNewsStore.shared.topicList.contains { LauncherNewsStore.shared.snapshots[$0] != nil }
     }
-    static func topicsChanged() {
+    static func settingsChanged() {
         applicationActive(false)
         applicationActive(UIApplication.shared.applicationState == .active)
     }
@@ -754,21 +800,24 @@ struct RatioNewsWidget: View {
     var onArticle: (String) -> Void
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var store = LauncherNewsStore.shared
-    @State private var category = NewsCategory.latest
+    @State private var selectedCategory = NewsCategory.latest
     @State private var settings = false
-    @State private var draft: [NewsCategory] = []
+    @State private var editorTab = NewsEditorTab.categories
+    @State private var draftFavorites: [NewsCategory] = []
+    @State private var draftExcluded: Set<NewsSource> = []
     @State private var request = 0
     @State private var handled = 0
     @State private var scrollRequest = 0
     @State private var now = Date()
     private var enabled: Bool { active && scenePhase == .active }
+    private var category: NewsCategory { store.favorites.contains(selectedCategory) ? selectedCategory : .latest }
     private let style = RatioExperience()
     private var busy: Bool { store.loading.contains(category) || (category == .latest && !store.loading.intersection(store.topics).isEmpty) }
     private var controls: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .firstTextBaseline, spacing: 16) {
                 ForEach([NewsCategory.latest] + store.favorites, id: \.self) { value in
-                    Button { category = value; scrollRequest += 1 } label: {
+                    Button { selectedCategory = value; scrollRequest += 1 } label: {
                         Text(value.title).visionCraftAndroidText(24, weight: .semibold)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 6).padding(.vertical, 14)
@@ -779,22 +828,28 @@ struct RatioNewsWidget: View {
                             }
                     }.buttonStyle(.plain).accessibilityAddTraits(category == value ? [.isSelected] : [])
                 }
-                Button { draft = store.favorites; settings = true } label: {
+                Button {
+                    draftFavorites = store.favorites
+                    draftExcluded = store.excludedPublishers
+                    editorTab = .categories
+                    settings = true
+                } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "pencil").font(.system(size: 20)).accessibilityHidden(true)
-                        Text("즐겨찾기 편집").visionCraftAndroidText(18, weight: .medium).fixedSize()
+                        Text("편집").visionCraftAndroidText(18, weight: .medium).fixedSize()
                     }.padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 56)
                         .contentShape(Capsule())
                         .overlay { Capsule().strokeBorder(style.text.opacity(0.65), lineWidth: 1).accessibilityHidden(true) }
-                }.buttonStyle(.plain).accessibilityLabel("뉴스 즐겨찾기 편집").padding(.leading, 8)
+                }.buttonStyle(.plain).accessibilityLabel("뉴스 편집").padding(.leading, 8)
             }.foregroundStyle(style.text).accessibilityElement(children: .contain)
         }.fixedSize(horizontal: false, vertical: true)
     }
     var body: some View {
+        let hasSources = store.hasSources(for: category)
         VStack(alignment: .leading, spacing: 14) {
             controls
-            WidgetRefreshRow(updatedAt: store.snapshots[category]?.fetched, ink: style.text, busy: busy,
-                             enabled: enabled, refreshLabel: "뉴스 새로고침") { request += 1 }
+            WidgetRefreshRow(updatedAt: store.snapshots[category]?.fetched, ink: style.text, busy: hasSources && busy,
+                             enabled: enabled && hasSources, refreshLabel: "뉴스 새로고침") { request += 1 }
             if store.errors.contains(category) {
                 Text(store.snapshots[category] == nil ? "뉴스를 불러오지 못했어요. 새로고침으로 다시 시도해 주세요." : "갱신하지 못했어요. 이전 뉴스와 갱신 시각을 표시합니다.")
                     .visionCraftAndroidText(18).fixedSize(horizontal: false, vertical: true)
@@ -820,13 +875,17 @@ struct RatioNewsWidget: View {
                 }
             } else {
                 VStack(spacing: 10) {
-                    if enabled && !store.errors.contains(category) { NewsLoadingWave() }
-                    Text(!store.errors.contains(category) ? "뉴스를 불러오는 중이에요" : "새로고침을 눌러 뉴스를 받아보세요").visionCraftAndroidText(20)
+                    if !hasSources {
+                        Text("선택한 언론사의 기사가 없어요").visionCraftAndroidText(20)
+                    } else {
+                        if enabled && !store.errors.contains(category) { NewsLoadingWave() }
+                        Text(!store.errors.contains(category) ? "뉴스를 불러오는 중이에요" : "새로고침을 눌러 뉴스를 받아보세요").visionCraftAndroidText(20)
+                    }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }.padding(20).foregroundStyle(style.text).buttonStyle(.plain).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .task(id: "\(enabled):\(category.rawValue):\(request):\(store.topicList.map(\.rawValue).joined(separator: ","))") {
-                guard enabled else { return }
+            .task(id: "\(enabled):\(category.rawValue):\(request):\(store.settingsRevision)") {
+                guard enabled, hasSources else { return }
                 var force = request != handled; handled = request
                 while !Task.isCancelled {
                     await store.refresh(category, force: force)
@@ -839,32 +898,54 @@ struct RatioNewsWidget: View {
                 guard enabled else { return }
                 while !Task.isCancelled { now = .now; do { try await Task.sleep(for: .seconds(60)) } catch { return } }
             }
-            .sheet(isPresented: $settings) { topicSettings }
+            .sheet(isPresented: $settings) { newsEditor }
     }
-    private var topicSettings: some View {
+    private var newsEditor: some View {
         NavigationStack {
-            List {
-                ForEach(NewsCategory.topics, id: \.self) { topic in
-                    Toggle(topic.title, isOn: Binding(get: { draft.contains(topic) }, set: { checked in
-                        draft = NewsCategory.toggling(topic, checked: checked, in: draft)
-                    })).visionCraftAndroidText(20).frame(minHeight: 56)
+            VStack(spacing: 0) {
+                Picker("뉴스 편집", selection: $editorTab) {
+                    Text("카테고리").tag(NewsEditorTab.categories)
+                    Text("언론사").tag(NewsEditorTab.publishers)
                 }
-            }
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .principal) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("즐겨찾기").font(.headline)
-                            Text("최대 3개").font(.subheadline).foregroundStyle(.secondary)
+                .pickerStyle(.segmented)
+                .padding()
+                List {
+                    if editorTab == .categories {
+                        Section {
+                            ForEach(NewsCategory.topics, id: \.self) { topic in
+                                Toggle(topic.title, isOn: Binding(get: { draftFavorites.contains(topic) }, set: { checked in
+                                    draftFavorites = NewsCategory.toggling(topic, checked: checked, in: draftFavorites)
+                                })).visionCraftAndroidText(20).frame(minHeight: 56)
+                            }
+                        } header: {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("즐겨찾기").font(.headline).foregroundStyle(.primary)
+                                Text("최대 3개").font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(.isHeader)
                         }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityAddTraits(.isHeader)
+                    } else {
+                        ForEach(newsPublishers, id: \.self) { source in
+                            Toggle(source.title, isOn: Binding(get: { !draftExcluded.contains(source) }, set: { enabled in
+                                if enabled { draftExcluded.remove(source) } else { draftExcluded.insert(source) }
+                            })).visionCraftAndroidText(20).frame(minHeight: 56)
+                        }
                     }
-                    ToolbarItem(placement: .cancellationAction) { Button("취소") { settings = false } }
-                    ToolbarItem(placement: .confirmationAction) { Button("저장") {
-                        category = .latest; store.selectTopics(draft); scrollRequest += 1; settings = false
-                    } }
                 }
+                .id(editorTab)
+            }
+            .navigationTitle("뉴스 편집")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("취소") { settings = false } }
+                ToolbarItem(placement: .confirmationAction) { Button("저장") {
+                    selectedCategory = .latest
+                    store.saveSettings(favorites: draftFavorites, excludedPublishers: draftExcluded)
+                    scrollRequest += 1
+                    settings = false
+                } }
+            }
         }
     }
     private func articleRow(_ article: NewsArticle) -> some View {
