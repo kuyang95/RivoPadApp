@@ -99,13 +99,16 @@ struct ListeningView: View {
     @State private var information = false
     @State private var morePage: ListeningMorePage = .settings
     @State private var moreVisible = false
-    @State private var showingPlayer = true
+    @State private var browsingCatalog = false
     @State private var catalogLoaded = false
     @State private var searchScrollRequest = 0
     @State private var openedShowFocus: ReadingFocus?
     @State private var playerReadingFocus = ReadingFocus.player
     @FocusState private var queryFocused: Bool
     @AccessibilityFocusState(for: .voiceOver) private var readingFocus: ReadingFocus?
+    private var showingPlayer: Bool { model.current != nil && !browsingCatalog }
+    private var canGoBackWithinCatalog: Bool { !showingPlayer && (model.show != nil || model.current != nil) }
+
     private func text(_ key: String) -> String { AppLocalization.string(key) }
     private func subtitle(_ item: ListeningItem) -> String {
         item.kind == "radio" ? item.subtitle.components(separatedBy: " · ").filter { $0 != "수도권" }.joined(separator: " · ") : item.subtitle
@@ -118,8 +121,8 @@ struct ListeningView: View {
     }
     private func back() {
         if moreVisible { if morePage == .settings { moreVisible = false } else { morePage = .settings } }
-        else if !showingPlayer {
-            if model.show != nil { model.closeShow() } else { showingPlayer = true }
+        else if canGoBackWithinCatalog {
+            if model.show != nil { model.closeShow() } else { browsingCatalog = false }
         }
         else if embedded { onExit() }
         else { dismiss() }
@@ -134,12 +137,12 @@ struct ListeningView: View {
                     .accessibilityHidden(showingPlayer || moreVisible)
                     .environment(\.listeningImagesActive, active && scenePhase == .active && !showingPlayer)
             }
-            if showingPlayer {
+            if showingPlayer, let item = model.current {
                 GeometryReader { viewport in
                     ScrollViewReader { proxy in
                         ScrollView {
                             VStack(alignment: .leading, spacing: 24) {
-                                if let item = model.current, item.kind == "episode" {
+                                if item.kind == "episode" {
                                     let pageHeight = max(0, viewport.size.height - 48)
                                     let hasChapters = !model.currentChapters.isEmpty
                                     ListeningPodcastPageLayout(minimumHeight: pageHeight, hasChapters: hasChapters) {
@@ -151,14 +154,11 @@ struct ListeningView: View {
                                 } else {
                                     ListeningPlayerPageLayout(minimumHeight: max(0, viewport.size.height - 48)) {
                                         playerToolbar
-                                        if let item = model.current {
-                                            radioHeading(item, artworkMaxHeight: min(400, max(160, (viewport.size.height - 48) * 0.42)))
-                                        } else { playerEmptyState }
-                                        if let item = model.current { playbackControls(item).padding(.bottom, 24) }
-                                        else { Color.clear.frame(height: 24).accessibilityHidden(true) }
+                                        radioHeading(item, artworkMaxHeight: min(400, max(160, (viewport.size.height - 48) * 0.42)))
+                                        playbackControls(item).padding(.bottom, 24)
                                     }
                                 }
-                            }.padding(24).frame(maxWidth: model.current?.kind == "episode" ? .infinity : 1000).frame(maxWidth: .infinity).id("listening.player")
+                            }.padding(24).frame(maxWidth: item.kind == "episode" ? .infinity : 1000).frame(maxWidth: .infinity).id("listening.player")
                         }
                         .onChange(of: model.current?.id) { _, _ in proxy.scrollTo("listening.player", anchor: .top) }
                     }
@@ -168,7 +168,7 @@ struct ListeningView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if !showingPlayer || !embedded || showsPlayerBackButton {
+            if canGoBackWithinCatalog || !embedded || showsPlayerBackButton {
                 VisionCraftBackButton(tint: ListeningAppearance.text, action: back)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, embedded ? 0 : 24)
@@ -185,8 +185,8 @@ struct ListeningView: View {
         .task(id: active) {
             if active && scenePhase == .active { model.resumeLastPlayback() }
         }
-        .task(id: showingPlayer) {
-            if !showingPlayer && !catalogLoaded { catalogLoaded = true; model.search() }
+        .task(id: active && !showingPlayer) {
+            if active && !showingPlayer && !catalogLoaded { catalogLoaded = true; model.search() }
         }
         .task(id: active && scenePhase == .active ? model.current?.id : nil) {
             guard active && scenePhase == .active else { return }
@@ -199,13 +199,14 @@ struct ListeningView: View {
         .onDisappear { model.close() }
         .onChange(of: active) { _, value in
             if !value {
-                showingPlayer = true; moreVisible = false; playerReadingFocus = .player; queryFocused = false
+                browsingCatalog = false; moreVisible = false; playerReadingFocus = .player; queryFocused = false
+                if model.current == nil { model.closeShow(); openedShowFocus = nil }
                 model.pause(); model.setSleep(0)
             }
         }
         .onChange(of: scenePhase) { _, phase in if phase != .active { model.pause() } }
         .onChange(of: model.playerVisible) { _, value in
-            if value { queryFocused = false; showingPlayer = true; model.playerVisible = false }
+            if value { queryFocused = false; browsingCatalog = false; model.playerVisible = false }
         }
         .task(id: active ? preferredReadingFocus : nil) {
             guard active else { return }
@@ -238,7 +239,7 @@ struct ListeningView: View {
         }
     }
     private var playerNavigation: some View {
-        Button { queryFocused = false; playerReadingFocus = .player; showingPlayer = false } label: {
+        Button { queryFocused = false; playerReadingFocus = .player; browsingCatalog = true } label: {
             Label(text("listen.broadcast_list"), systemImage: "list.bullet")
         }.buttonStyle(ListeningPillStyle()).accessibilityLabel(text("listen.open_catalog"))
             .accessibilityFocused($readingFocus, equals: .player)
@@ -313,12 +314,6 @@ struct ListeningView: View {
                 Button(text("listen.retry"), action: retry).buttonStyle(ListeningPillStyle())
             }
         }
-    }
-    private var playerEmptyState: some View {
-        VStack(spacing: 20) {
-            Image(systemName: "radio").font(.system(size: 64)).foregroundStyle(ListeningAppearance.accent).accessibilityHidden(true)
-            Text(text("listen.choose_broadcast")).visionCraftAndroidText(24).multilineTextAlignment(.center)
-        }.padding(.vertical, 40).frame(maxWidth: .infinity)
     }
 
     private var searchField: some View {

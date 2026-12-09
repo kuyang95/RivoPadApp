@@ -3127,7 +3127,6 @@
 "Claude, Gemini, GPT를 이용합니다." = "Use Claude, Gemini, and GPT.";
 
 "listen.broadcast_list" = "Broadcast list";
-"listen.choose_broadcast" = "Choose a radio station or podcast from the broadcast list.";
 "AI 도구 더보기" = "More AI controls";
 
 "listen.open_catalog" = "Open broadcast list";
