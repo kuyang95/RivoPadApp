@@ -75,15 +75,7 @@ actor VisionLinkConversationStore {
     func context(
         conversationID: String
     ) throws -> VisionLinkConversationContext {
-        var database = try loadDatabase()
-        let index = ensureConversation(
-            conversationID,
-            in: &database
-        )
-        try saveDatabase(database)
-        let conversation =
-            database.conversations[index]
-        return context(for: conversation)
+        try context(for: storedConversation(for: conversationID))
     }
 
     func appendContext(
@@ -185,14 +177,7 @@ actor VisionLinkConversationStore {
         request: VisionLinkChatRequest,
         answer: String
     ) async throws {
-        var database = try loadDatabase()
-        let index = ensureConversation(
-            request.conversationID,
-            in: &database
-        )
-        let localID =
-            database.conversations[index].localID
-        try saveDatabase(database)
+        let localID = try storedConversation(for: request.conversationID).localID
 
         var conversation =
             try await chatHistoryStore
@@ -267,6 +252,14 @@ actor VisionLinkConversationStore {
             sharedText: conversation.sharedText,
             attachment: attachment
         )
+    }
+
+    private func storedConversation(for remoteID: String) throws -> VisionLinkStoredConversation {
+        var database = try loadDatabase()
+        let count = database.conversations.count
+        let index = ensureConversation(remoteID, in: &database)
+        if index == count { try saveDatabase(database) }
+        return database.conversations[index]
     }
 
     private func ensureConversation(

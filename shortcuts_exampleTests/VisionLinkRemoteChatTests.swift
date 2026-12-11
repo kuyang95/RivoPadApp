@@ -6,6 +6,22 @@ import XCTest
 final class VisionLinkRemoteChatTests:
     XCTestCase
 {
+    func testExistingConversationLookupAndExchangeLeaveTheMappingFileUntouched() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.store.context(conversationID: "existing")
+        let url = fixture.root.appendingPathComponent("visionlink-chat.json")
+        let savedDate = Date(timeIntervalSince1970: 1_000_000)
+        try FileManager.default.setAttributes([.modificationDate: savedDate], ofItemAtPath: url.path)
+        _ = try await fixture.store.context(conversationID: "existing")
+        try await fixture.store.saveExchange(request: VisionLinkChatRequest(requestID: "round-trip",
+            conversationID: "existing", messages: [VisionLinkChatMessage(role: .user, content: "질문")]), answer: "답변")
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        XCTAssertEqual(attributes[.modificationDate] as? Date, savedDate)
+        let conversations = try await fixture.history.allConversations()
+        XCTAssertEqual(conversations.first?.messages.last?.text, "답변")
+    }
+
     func testConversationContextAttachmentAndHistoryPersistence()
         async throws
     {

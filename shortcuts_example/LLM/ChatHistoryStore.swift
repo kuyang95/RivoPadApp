@@ -515,51 +515,29 @@ nonisolated enum ChatTranscriptBuilder {
         messages: [StoredChatMessage],
         maximumCharacters: Int
     ) -> TranscriptSelection {
-        let eligibleMessages =
-            messages.filter {
-                !$0.text
-                    .trimmingCharacters(
-                        in:
-                            .whitespacesAndNewlines
-                    )
-                    .isEmpty
-            }
-        guard maximumCharacters > 0 else {
-            return TranscriptSelection(
-                text: "",
-                includedMessageCount: 0,
-                omittedMessageCount:
-                    eligibleMessages.count
-            )
-        }
-
         var selected: [String] = []
+        var eligibleCount = 0
         var usedCharacters = 0
-        for message in
-            eligibleMessages.reversed() {
-            let trimmed = message.text.trimmingCharacters(
-                in: .whitespacesAndNewlines
-            )
-            let label = AppLocalization.string(
-                message.role == .user
-                    ? "사용자"
-                    : "도우미"
-            )
-            let line = "\(label): \(trimmed)"
-            guard selected.isEmpty
-                    || usedCharacters + line.count + 1
-                    <= maximumCharacters else {
-                break
-            }
+        var hasRoom = maximumCharacters > 0
+        let nonWhitespace = CharacterSet.whitespacesAndNewlines.inverted
+        for message in messages.reversed() {
+            guard message.text.rangeOfCharacter(from: nonWhitespace) != nil else { continue }
+            eligibleCount += 1
+            guard hasRoom else { continue }
 
-            if selected.isEmpty, line.count > maximumCharacters {
-                selected.append(
-                    String(line.suffix(maximumCharacters))
-                )
-                break
+            let trimmed = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let label = AppLocalization.string(message.role == .user ? "사용자" : "도우미")
+            let line = "\(label): \(trimmed)"
+            let length = line.count
+            if selected.isEmpty && length > maximumCharacters {
+                selected.append(String(line.suffix(maximumCharacters)))
+                hasRoom = false
+            } else if selected.isEmpty || usedCharacters + length + 1 <= maximumCharacters {
+                selected.append(line)
+                usedCharacters += length + 1
+            } else {
+                hasRoom = false
             }
-            selected.append(line)
-            usedCharacters += line.count + 1
         }
         return TranscriptSelection(
             text: selected
@@ -567,12 +545,7 @@ nonisolated enum ChatTranscriptBuilder {
                 .joined(separator: "\n"),
             includedMessageCount:
                 selected.count,
-            omittedMessageCount:
-                max(
-                    0,
-                    eligibleMessages.count
-                        - selected.count
-                )
+            omittedMessageCount: eligibleCount - selected.count
         )
     }
 }

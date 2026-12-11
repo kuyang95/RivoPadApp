@@ -1,6 +1,6 @@
 # VisionLink (폰 카메라 → iPad 수신)
 
-점검일 2026-12-03 · 기준 코드 `d3205313` + 작업 트리 (규격·송신 중지 정리·16e/M4 실연결 범위)
+점검일: 2026-12-10 · 기준 코드: `f2f5e97a`+작업 트리 (OCR 프레임 변환·원격 대화 매핑) · 이전 2026-12-10 · 기준 코드: `f2f5e97a`+작업 트리 (실시간 읽기 중복 판정) · 이전 점검일 2026-12-03 · 기준 코드 `d3205313` + 작업 트리 (규격·송신 중지 정리·16e/M4 실연결 범위)
 
 iPad 가 **수신기(receiver)** 로 시그널링 서버에 등록하고, 폰(companion) 이 페어링 코드로 붙어 WebRTC 로 영상·파일·텍스트를 보낸다. iPad 는 받은 이미지/문서를 로컬 AI 로 처리해 결과를 데이터 채널로 돌려준다. 코드는 `shortcuts_example/VisionLink/`. Android 대응 문서는 `/Users/me/Develop/AndroidProject/VisionCraft/rules/visionlink.md`이며, 대응 코드는 `visionlink/`에 있다.
 
@@ -121,3 +121,5 @@ activate()/retry() → launchConnection(forceNewSession:)
 ## 공유 카메라 방향
 
 공통 `camera-orientation.v1` 지원 시 송신 폰의 물리 방향을 WebRTC 프레임 회전 정보로 전달한다. 카메라 방향은 UI 방향과 독립적으로 감지한다. 송신 홈·설정은 세로이며, `CameraScreenOrientation`이 공유 화면에서만 가로 회전을 허용하고 공유 중지·연결 종료·화면 종료 때 세로를 복구한다. 방향 설정 호출은 직렬 처리하여 늦은 진입 요청이 종료 설정을 덮지 않게 한다. 송신 공유 미리보기는 `RTCVideoViewObjectFitCover`로 화면을 채우고 제목·HUD·버튼도 함께 회전한다. 가로 중지 버튼은 오른쪽 아래 내용 폭(최대 320dp), 세로는 가운데 아래의 기존 폭이다. 수신 렌더러는 회전 정보를 한 번 적용하고 전체 프레임을 비율 유지로 맞춘다(iPad `.scaleAspectFit`, Android `SCALE_ASPECT_FIT`). 송신 방향 때문에 수신 앱 화면을 강제 회전시키지 않는다. 별도 JSON 각도 메시지나 중복 영상 회전은 사용하지 않는다. 미지원 상대는 기존 WebRTC 방향 처리를 유지한다. 세부 규격·미출시 버전·검사는 [호환 규격](visionlink_compatibility.md)을 따른다.
+
+OCR용 영상 프레임을 요청하면 수신기의 직렬 변환 큐에서 프레임 변환기와 Core Image 컨텍스트를 처음 만들고 이후 요청에 재사용한다. 취소된 요청의 이미지는 낭독 서비스에 전달하지 않는다. 원격 대화 ID와 로컬 ID 매핑은 처음 생성할 때 저장하며, 기존 매핑으로 대화 문맥을 읽거나 답변을 추가할 때는 매핑 파일을 다시 쓰지 않는다.
