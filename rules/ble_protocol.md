@@ -1,6 +1,6 @@
 # BLE 프로토콜 (Rivo 리모컨)
 
-점검일 2026-10-22 · 기준 코드 `f56b06f0`+작업 트리 (홈 명령 분기 대조)
+점검일 2026-12-10 · 기준 코드 `f2f5e97a`+작업 트리 (빠른 메뉴와 리모컨 입력 대조)
 
 iPad 앱은 BLE 페리페럴 **Rivo Three / Rivo Mini** 키패드의 버튼 입력을 받아 앱 내부 기능을 조작한다. 구현은 `shortcuts_example/RivoRemote/`. Android 와 같은 펌웨어 프로토콜.
 
@@ -104,6 +104,8 @@ notify (6E400003) → RivoPacketAssembler → RivoRemotePacketParser.parse → R
 | * | 상위 페이지로 (`goBackInMenu`) |
 
 페이지 `RivoQuickMenuPage`: `home, tools, appDisplay, widgets, camera, cameraContrast, text, publication`. 목적지 `RivoQuickDestination`: `aiChat, aiChatHistory, reader, translation, magnifier, liveTextReader, imageDescription, scanner, textSource, settings, remoteSettings`. 메뉴 펼침/색상은 `settings.rivoQuickMenuExpanded.v1` / `settings.rivoQuickMenuColorIndex.v1`.
+
+홈 메뉴는 음성 명령, 도구, 카메라, 앱 화면, 위젯 순이다. 첫 항목에서 5를 누르면 메뉴를 닫고 음성 명령을 시작한다. 독서 메뉴의 첫 항목은 재생·일시 정지다.
 
 메뉴는 조작 없이 60초가 지나면 닫는다(`autoCloseDelay`). 60초 안에 다시 열면 직전 페이지와 선택을 복원한다(`sessionRestoreWindow`). 도구·위젯 명령은 실행 후 메뉴를 닫고, 카메라·텍스트·독서 조작은 이어서 누를 수 있도록 유지한다(`shouldCloseMenuAfterSelection`). 모드가 바뀌면 `RivoRemoteModeOverlay`가 이름을 1.15초 보여 주고 모드별 키 안내를 그린다.
 

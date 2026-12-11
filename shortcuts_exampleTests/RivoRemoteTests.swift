@@ -620,7 +620,12 @@ final class RivoRemoteControlCenterTests: XCTestCase {
         )
     }
 
-    func testQuickMenuNavigationSelectsReaderFromWidgetPage() {
+    private func focus(_ id: String, in controlCenter: RivoRemoteControlCenter, file: StaticString = #filePath, line: UInt = #line) throws {
+        let index = try XCTUnwrap(controlCenter.items.firstIndex { $0.id == id }, "Missing menu item: \(id)", file: file, line: line)
+        controlCenter.focusItem(at: index)
+    }
+
+    func testQuickMenuNavigationSelectsReaderFromWidgetPage() throws {
         let controlCenter = RivoRemoteControlCenter()
 
         XCTAssertNil(
@@ -630,7 +635,7 @@ final class RivoRemoteControlCenterTests: XCTestCase {
         )
         XCTAssertTrue(controlCenter.isMenuPresented)
 
-        controlCenter.focusItem(at: 3)
+        try focus("home.widgets", in: controlCenter)
 
         XCTAssertNil(
             controlCenter.receive(
@@ -643,7 +648,7 @@ final class RivoRemoteControlCenterTests: XCTestCase {
         )
         XCTAssertTrue(controlCenter.isMenuPresented)
 
-        controlCenter.focusItem(at: 4)
+        try focus("widgets.reader", in: controlCenter)
         XCTAssertEqual(
             controlCenter.receive(
                 button(.five, action: .pressed)
@@ -653,7 +658,7 @@ final class RivoRemoteControlCenterTests: XCTestCase {
         XCTAssertFalse(controlCenter.isMenuPresented)
     }
 
-    func testQuickMenuFolderStackUsesStarForBackThenClose() {
+    func testQuickMenuFolderStackUsesStarForBackThenClose() throws {
         let controlCenter = RivoRemoteControlCenter()
 
         _ = controlCenter.receive(
@@ -662,6 +667,7 @@ final class RivoRemoteControlCenterTests: XCTestCase {
         XCTAssertEqual(
             controlCenter.items.map(\.id),
             [
+                "home.voiceAction",
                 "home.tools",
                 "home.camera",
                 "home.appDisplay",
@@ -669,6 +675,7 @@ final class RivoRemoteControlCenterTests: XCTestCase {
             ]
         )
 
+        try focus("home.tools", in: controlCenter)
         _ = controlCenter.receive(
             button(.five, action: .pressed)
         )
@@ -689,7 +696,7 @@ final class RivoRemoteControlCenterTests: XCTestCase {
         XCTAssertFalse(controlCenter.isMenuPresented)
     }
 
-    func testCameraMenuEntersAndroidContrastSubmenu() {
+    func testCameraMenuEntersAndroidContrastSubmenu() throws {
         let controlCenter = RivoRemoteControlCenter()
         controlCenter.updateActiveScreen(.magnifier)
 
@@ -697,7 +704,7 @@ final class RivoRemoteControlCenterTests: XCTestCase {
         _ = controlCenter.receive(
             button(.l1, action: .pressed)
         )
-        controlCenter.focusItem(at: 3)
+        try focus("camera.contrast", in: controlCenter)
         XCTAssertNil(
             controlCenter.receive(
                 button(.five, action: .pressed)
@@ -716,7 +723,7 @@ final class RivoRemoteControlCenterTests: XCTestCase {
             ]
         )
 
-        controlCenter.focusItem(at: 2)
+        try focus("camera.textWeight", in: controlCenter)
         XCTAssertEqual(
             controlCenter.receive(
                 button(.two, action: .pressed)
@@ -729,12 +736,12 @@ final class RivoRemoteControlCenterTests: XCTestCase {
         XCTAssertTrue(controlCenter.isMenuPresented)
     }
 
-    func testAppDisplayMenuExposesOnlySupportedIPadActions() {
+    func testAppDisplayMenuExposesOnlySupportedIPadActions() throws {
         let controlCenter = RivoRemoteControlCenter()
         _ = controlCenter.receive(
             button(.l1, action: .pressed)
         )
-        controlCenter.focusItem(at: 2)
+        try focus("home.appDisplay", in: controlCenter)
         _ = controlCenter.receive(
             button(.five, action: .pressed)
         )
@@ -749,7 +756,7 @@ final class RivoRemoteControlCenterTests: XCTestCase {
                 "display.settings",
             ]
         )
-        controlCenter.focusItem(at: 1)
+        try focus("display.brightness", in: controlCenter)
         XCTAssertEqual(
             controlCenter.receive(
                 button(.two, action: .pressed)
@@ -1006,14 +1013,14 @@ final class RivoRemoteControlCenterTests: XCTestCase {
         )
         XCTAssertEqual(
             controlCenter.items.first?.id,
-            "reader.back"
+            "reader.playPause"
         )
 
         controlCenter.updateActiveScreen(nil)
 
         XCTAssertEqual(
             controlCenter.items.first?.id,
-            "home.tools"
+            "home.voiceAction"
         )
     }
 
@@ -1104,12 +1111,12 @@ final class RivoRemoteControlCenterTests: XCTestCase {
             )
 
         XCTAssertTrue(menuDecision.consumed)
-        XCTAssertNil(menuDecision.command)
+        XCTAssertEqual(menuDecision.command, .startVoiceAction)
         XCTAssertEqual(
             controlCenter.currentPage,
-            .tools
+            .home
         )
-        XCTAssertTrue(
+        XCTAssertFalse(
             controlCenter.isMenuPresented
         )
     }

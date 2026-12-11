@@ -7,13 +7,13 @@ final class LauncherUtilityTests: XCTestCase {
         XCTAssertTrue(weather.isUtility)
         XCTAssertFalse(weather.textOnly)
         XCTAssertEqual(weather.columns, 2)
-        XCTAssertEqual(weather.rows, 3)
+        XCTAssertEqual(weather.rows, 2)
         XCTAssertEqual(weather.colorKey, "mint")
         let timer = RatioHomeItem(id: "widget:timer", name: "타이머", columns: 1, rows: 1).normalized
-        XCTAssertEqual(timer.columns, 4)
-        XCTAssertEqual(timer.rows, 3)
+        XCTAssertEqual(timer.columns, 2)
+        XCTAssertEqual(timer.rows, 2)
         XCTAssertFalse(timer.isFullPage)
-        XCTAssertEqual(ratioItemRows([weather, timer]).map { $0.map(\.id) }, [[weather.id], [timer.id]])
+        XCTAssertEqual(ratioItemRows([weather, timer]).map { $0.map(\.id) }, [[weather.id, timer.id]])
     }
     func testCountdownRoundsUpAndNeverBecomesNegative() {
         let now = Date(timeIntervalSince1970: 100)

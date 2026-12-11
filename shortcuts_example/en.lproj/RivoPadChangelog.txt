@@ -70,6 +70,12 @@
 @text Added separate local settings for document auto-capture and UVDoc curved-page correction while preserving manual capture and perspective-correction fallback.
 @text Added an App Documents Folder list to Documents so documents placed in the Files app's My iPad > VisionCraft folder can be opened without the file browser.
 @text HWPX original preview tables now fit the page width without horizontal scrolling, using smaller cell text so the whole table stays visible.
+@text Document scans now have a whiter background and clearer text, with fewer shadows and unevenly lit areas.
+@text Document Scan now checks the paper edges again to avoid including a desk or laptop edge. If the corners change significantly at capture time, it uses the outline shown in the preview.
+@text Document Scan now takes the photo automatically. If capture remains blocked for eight seconds, it announces the capture and takes the photo. The flashlight turns on automatically in low light.
+@text You can open text extracted from a scan directly in the text editor.
+@text An empty text editor now shows large buttons for opening clipboard text, an image, or a document.
+@text Turn on automatic web search for AI chat in Settings to use Gemini and Google Search for time-sensitive questions about weather, news, or exchange rates. Answers include sources. Other conversations stay on this iPad.
 
 @version 0.9
 @date July 29, 2026
