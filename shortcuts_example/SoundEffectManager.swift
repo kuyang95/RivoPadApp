@@ -86,34 +86,21 @@ final class SoundEffectManager {
     // MARK: - Storage
 
     private var players: [Effect: AVAudioPlayer] = [:]
-    private var currentEffect: Effect?
+    private(set) var currentEffect: Effect?
 
-    // MARK: - Preload All
-
-    func preloadAll() {
-        for effect in Effect.allCases {
-            preload(effect)
-        }
-        print("✅ All sound effects preloaded")
-    }
-
-    private func preload(_ effect: Effect) {
-        guard players[effect] == nil else { return }
-
-        guard let url = Bundle.main.url(
-            forResource: effect.resourceName,
-            withExtension: effect.fileExtension
-        ) else {
+    private func player(for effect: Effect) -> AVAudioPlayer? {
+        if let player = players[effect] { return player }
+        guard let url = Bundle.main.url(forResource: effect.resourceName, withExtension: effect.fileExtension) else {
             print("❌ Sound file not found:", effect.resourceName)
-            return
+            return nil
         }
-
         do {
             let player = try AVAudioPlayer(contentsOf: url)
-            player.prepareToPlay()
             players[effect] = player
+            return player
         } catch {
-            print("❌ Preload error:", error)
+            print("❌ Sound effect load error:", error)
+            return nil
         }
     }
 
@@ -125,10 +112,7 @@ final class SoundEffectManager {
                 || effect.ignoresSoundEffectToggle else {
             return
         }
-        guard let player = players[effect] else {
-            print("⚠️ Not preloaded:", effect.resourceName)
-            return
-        }
+        guard let player = player(for: effect) else { return }
 
         if let currentEffect,
            currentEffect != effect,

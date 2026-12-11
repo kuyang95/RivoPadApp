@@ -5,6 +5,18 @@ import XCTest
 
 @MainActor
 final class SoundEffectParityTests: XCTestCase {
+    @MainActor
+    func testShutterCanPlayWithoutStartupPreloadingAndReplayAfterStop() {
+        let sound = SoundEffectManager.shared
+        defer { sound.stop(.cameraShot2) }
+        for _ in 0..<2 {
+            sound.play(.cameraShot2, volume: 0)
+            XCTAssertEqual(sound.currentEffect, .cameraShot2)
+            sound.stop(.cameraShot2)
+            XCTAssertNil(sound.currentEffect)
+        }
+    }
+
     func testAndroidSoundEffectResourceMapping() {
         let expected: [
             SoundEffectManager.Effect:

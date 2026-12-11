@@ -1,6 +1,6 @@
 # AI 백엔드 — 로컬 MLX + Gemini (Firebase AI Logic)
 
-점검일: 2026-12-02 · 기준 코드: `38687ea6`+작업 트리 (한글 ChatGPT 편집 시험·네이티브 채팅 요청 및 수정안 검토) · `c4496c90`+작업 트리 (음성·검색 분류, 텍스트·이미지·문서 AI 호출 경로)
+점검일: 2026-12-10 · 기준 코드: `f2f5e97a`+작업 트리 (효과음 초기화와 재생) · 이전 2026-12-03 · 기준 코드: `d3205313`+작업 트리 (엑셀·한글 문서 편집 API 경로) · `c4496c90`+작업 트리 (음성·검색 분류, 텍스트·이미지·문서 AI 호출 경로)
 
 iPad 앱은 **로컬 우선**: 텍스트 채팅·문서 Q&A·번역·음성 명령·VisionLink 원격 채팅은 기기 안 MLX 모델. 클라우드(Gemini)는 이미지 설명, Google Search grounding, OCR 교정, Excel/Word AI 에만 쓴다. Apple `FoundationModels` 는 import 조차 없다.
 
@@ -120,7 +120,7 @@ STT: `STTManager.swift` — `AppSettingsStore.appLanguage.speechLanguageCode`에
 
 ## 효과음
 
-`SoundEffectManager.swift` · `SoundEffect`: `record`(pop_up_3) `recordComplete`(good_sound) `complete`(glow_4) `docScanGuideBeep`(doc_scan_tick.wav) `cameraShot2`(camera2.wav) `connected`(correct_9) `disconnected`(correct_9_reverse) `bbob`(water_droplet_sound) `popUp2` `waiting`(pencil_write_eng) `fail`(correct_11_low_slow_descending) `toggleButtonPressed`(woosh_sound) `toggleButtonReleased`(tiny_button_push_sound_reverse) `recording` `startingLLM`. 앱 시작 시 `preloadAll()`.
+`SoundEffectManager.swift` · `SoundEffect`: `record`(pop_up_3) `recordComplete`(good_sound) `complete`(glow_4) `docScanGuideBeep`(doc_scan_tick.wav) `cameraShot2`(camera2.wav) `connected`(correct_9) `disconnected`(correct_9_reverse) `bbob`(water_droplet_sound) `popUp2` `waiting`(pencil_write_eng) `fail`(correct_11_low_slow_descending) `toggleButtonPressed`(woosh_sound) `toggleButtonReleased`(tiny_button_push_sound_reverse) `recording` `startingLLM`. 설정에서 허용한 효과음을 처음 재생할 때 해당 플레이어를 만들고 이후 재사용한다. 카메라 셔터음은 효과음 설정과 관계없이 재생한다.
 
 ## Ratio 검색 의도
 

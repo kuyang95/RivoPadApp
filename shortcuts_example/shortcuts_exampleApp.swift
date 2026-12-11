@@ -57,8 +57,6 @@ struct shortcuts_exampleApp: App {
         FirebaseRuntime.configureIfAvailable()
         AppBootstrap.prepareAppGroup()
         _ = TTSManager.shared
-        _ = SoundEffectManager.shared
-        SoundEffectManager.shared.preloadAll()
         AppAudioManager.shared.configure()
        }
     
