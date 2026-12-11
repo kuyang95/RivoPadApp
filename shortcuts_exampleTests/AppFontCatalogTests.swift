@@ -265,29 +265,27 @@ final class AppFontCatalogTests:
 
         XCTAssertEqual(
             store.selectedKey,
-            AppFontOption
-                .bundledNanumKey
+            AppFontOption.systemKey
         )
-        let selectedSystem =
-            await store.select(.system)
-        XCTAssertTrue(selectedSystem)
+        let selectedNanum = await store.select(.bundledNanum)
+        XCTAssertTrue(selectedNanum)
         XCTAssertEqual(
             defaults.string(
                 forKey:
                     AppFontCatalogStore
                     .preferenceKey
             ),
-            AppFontOption.systemKey
+            AppFontOption.bundledNanumKey
         )
+        XCTAssertNotNil(store.font(languageCode: "ko"))
 
         store.resetSelection()
 
         XCTAssertEqual(
             store.selectedKey,
-            AppFontOption
-                .bundledNanumKey
+            AppFontOption.systemKey
         )
-        XCTAssertNotNil(
+        XCTAssertNil(
             store.font(
                 languageCode: "ko"
             )

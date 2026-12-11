@@ -153,7 +153,7 @@ final class AppLocalizationTests:
                 "AI 대화",
                 bundle: english
             ),
-            "AI Conversations"
+            "AI Chat"
         )
         XCTAssertEqual(
             AppLocalization.string(

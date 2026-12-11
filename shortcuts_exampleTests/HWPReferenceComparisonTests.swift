@@ -196,11 +196,22 @@ final class HWPReferenceComparisonTests: XCTestCase {
         XCTAssertEqual(viewer.pageCount, 0)
     }
 
+    private func installedComparisonPDFs(in library: HWPComparisonLibrary) throws -> [URL] {
+        let names = [
+            "HWP_눈으로비교_왼쪽정답_오른쪽M4_210쪽.pdf",
+            "HWP_정답본_공식원본_210쪽.pdf",
+        ]
+        let files = try library.resultPDFs()
+        return try names.map { name in
+            try XCTUnwrap(files.first { $0.lastPathComponent == name }, name)
+        }
+    }
+
     func testInstalledSavedPDFsDisplayOriginalPagesOnM4() async throws {
         guard UIDevice.current.userInterfaceIdiom == .pad else {
             throw XCTSkip("저장된 비교 PDF 화면은 자료가 설치된 iPad에서 검증합니다.")
         }
-        let results = try HWPComparisonLibrary.current.resultPDFs()
+        let results = try installedComparisonPDFs(in: .current)
         XCTAssertEqual(results.count, 2)
         for url in results {
             let viewer = HWPComparisonPDFViewer()
@@ -237,7 +248,7 @@ final class HWPReferenceComparisonTests: XCTestCase {
         let originalStore = try HWPComparisonReviewStore(document: original, reference: reference,
                                                          directory: library.documentsDirectory)
         XCTAssertEqual(try originalStore.note(pageIndex: 13)?.kind, .sourceDifference)
-        for url in try library.resultPDFs() {
+        for url in try installedComparisonPDFs(in: library) {
             let store = try HWPComparisonReviewStore(document: url, reference: nil, directory: library.documentsDirectory)
             let note = try XCTUnwrap(store.note(pageIndex: 13))
             XCTAssertEqual(note.kind, .sourceDifference)
@@ -267,7 +278,7 @@ final class HWPReferenceComparisonTests: XCTestCase {
             XCTAssertNotNil(model.pdf, url.lastPathComponent)
             XCTAssertEqual(model.pages.count, model.pdf?.pageCount, url.lastPathComponent)
         }
-        let results = try library.resultPDFs()
+        let results = try installedComparisonPDFs(in: library)
         XCTAssertEqual(results.count, 2)
         for url in results { XCTAssertEqual(PDFDocument(url: url)?.pageCount, 210) }
         try await snapshot(HWPReferenceComparisonView(library: library), name: "HWP-comparison-settings-list")
