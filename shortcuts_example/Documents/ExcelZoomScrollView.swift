@@ -29,7 +29,7 @@ struct ExcelZoomScrollView<Content: View>: UIViewControllerRepresentable {
     let contentSize: CGSize
     @Binding var zoomScale: CGFloat
     let zoomRange: ClosedRange<CGFloat>
-    var onTap: ((CGPoint) -> Void)? = nil
+    var onTap: ((_ point: CGPoint, _ tapCount: Int) -> Void)? = nil
     var onRangeDrag: ((CGPoint, CGPoint) -> Void)? = nil
     var revealRect: CGRect? = nil
     var frozenSize: CGSize = .zero
@@ -80,7 +80,8 @@ final class ExcelZoomScrollController<Content: View>: UIViewController, UIScroll
     private var lastRevealRect: CGRect?
     private var pendingRevealRect: CGRect?
     var onZoomEnd: ((CGFloat) -> Void)?
-    var onTap: ((CGPoint) -> Void)?
+    var onTap: ((_ point: CGPoint, _ tapCount: Int) -> Void)?
+    private var tapCount = 1
     var onRangeDrag: ((CGPoint, CGPoint) -> Void)?
     var selectedDrawing: ExcelDrawingHitRegion?
     var drawingContains: ((CGPoint) -> Bool)?
@@ -136,6 +137,8 @@ final class ExcelZoomScrollController<Content: View>: UIViewController, UIScroll
         if let pinch = scrollView.pinchGestureRecognizer {
             tap.require(toFail: pinch)
         }
+        // UIKit counts successive touches without holding the first selection open.
+        tap.delegate = self
         scrollView.addGestureRecognizer(tap)
         let rangeDrag = UILongPressGestureRecognizer(target: self, action: #selector(selectRange(_:)))
         rangeDrag.minimumPressDuration = 0.35
@@ -241,10 +244,14 @@ final class ExcelZoomScrollController<Content: View>: UIViewController, UIScroll
 
     @objc private func selectCell(_ gesture: UITapGestureRecognizer) {
         guard gesture.state == .ended else { return }
-        onTap?(viewport.documentPoint(at: gesture.location(in: view)))
+        onTap?(viewport.documentPoint(at: gesture.location(in: view)), tapCount)
     }
 
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if gesture is UITapGestureRecognizer {
+            tapCount = touch.tapCount
+            return true
+        }
         let point = viewport.documentPoint(at: touch.location(in: view))
         if gesture === drawingPanGesture {
             guard let region = selectedDrawing, onDrawingDrag != nil else { return false }

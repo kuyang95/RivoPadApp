@@ -2878,12 +2878,9 @@ final class ExcelWorkbookViewModel: ObservableObject {
 }
 
 private struct ExcelEditableRow: Identifiable {
-    let regionID: String
     let row: Int
-
-    var id: String {
-        regionID + ":" + String(row)
-    }
+    let fields: [ExcelWorkbookViewModel.RowField]
+    var id: Int { row }
 }
 
 private struct ExcelDropdownEditorState: Identifiable {
@@ -2912,7 +2909,6 @@ private struct ExcelCellAnnotationsEditorState: Identifiable {
 struct ExcelWorkbookView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var viewModel: ExcelWorkbookViewModel
 
@@ -2922,14 +2918,12 @@ struct ExcelWorkbookView: View {
     @State private var exportDocument: ExcelWorkbookExportDocument?
     @State private var exportError: String?
     @State private var showsDiscardConfirmation = false
-    @State private var showsMoreActions = false
-    @State private var pendingMoreAction: ExcelWorkbookAction?
+    @State private var isPreparingExport = false
     @State private var editingPanel: ExcelEditingPanel?
     @State private var isManagingSheets = false
-    @State private var showsCellTools = false
+    @State private var toolGroup: ExcelToolGroup?
     @State private var pendingCellToolAction: ExcelCellToolAction?
-    @State private var viewMode = ExcelWorkbookViewMode.cellGrid
-    @State private var selectedRegionID: String?
+    @State private var showsAI = false
     @State private var editingRow: ExcelEditableRow?
     @State private var dropdownEditor: ExcelDropdownEditorState?
     @State private var conditionalFormattingEditor:
@@ -3036,42 +3030,18 @@ struct ExcelWorkbookView: View {
             }
             announce(status)
         }
-        .onChange(of: viewMode) { _, mode in
-            announce(
-                mode == .accessibleRows
-                    ? AppLocalization.string("간편 표 보기. 한 번 쓸어 한 행씩 이동합니다.")
-                    : AppLocalization.string("원본 셀 보기. 셀 단위로 이동합니다.")
-            )
-            if mode == .accessibleRows {
-                viewModel.requestAccessibilityFocus()
-            }
-        }
         .fullScreenCover(
-            isPresented: $showsMoreActions,
-            onDismiss: performPendingMoreAction
-        ) {
-            ExcelWorkbookActionsDialog(
-                canUndo: viewModel.canUndo,
-                canRedo: viewModel.canRedo,
-                onAction: { action in
-                    pendingMoreAction = action
-                    setMoreActionsPresented(false)
-                },
-                onDismiss: { setMoreActionsPresented(false) }
-            )
-            .presentationBackground(.clear)
-        }
-        .fullScreenCover(
-            isPresented: $showsCellTools,
+            item: $toolGroup,
             onDismiss: performPendingCellToolAction
-        ) {
+        ) { group in
             ExcelCellToolsDialog(
+                group: group,
                 viewModel: viewModel,
                 onAction: { action in
                     pendingCellToolAction = action
-                    setCellToolsPresented(false)
+                    presentToolGroup(nil)
                 },
-                onDismiss: { setCellToolsPresented(false) }
+                onDismiss: { presentToolGroup(nil) }
             )
             .presentationBackground(.clear)
         }
@@ -3098,28 +3068,8 @@ struct ExcelWorkbookView: View {
             item: $editingRow,
             onDismiss: viewModel.requestAccessibilityFocus
         ) { selection in
-            if let region = accessibleRegions.first(where: {
-                $0.id == selection.regionID
-            }) {
-                ExcelEditRowView(
-                    row: selection.row,
-                    initialFields: viewModel.rowFields(
-                        for: selection.row,
-                        columns: region.columns
-                    ),
-                    viewModel: viewModel,
-                    onShowInGrid: {
-                        select(row: selection.row, in: region)
-                        viewMode = .cellGrid
-                    }
-                )
+            ExcelEditRowView(row: selection.row, initialFields: selection.fields, viewModel: viewModel)
                 .presentationBackground(.clear)
-            } else {
-                ContentUnavailableView(
-                    "행을 편집할 수 없습니다",
-                    systemImage: "exclamationmark.triangle"
-                )
-            }
         }
         .sheet(
             item: $dropdownEditor,
@@ -3245,75 +3195,62 @@ struct ExcelWorkbookView: View {
         }
     }
 
-    private func setMoreActionsPresented(_ isPresented: Bool) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            showsMoreActions = isPresented
-        }
-    }
-
-    private func performPendingMoreAction() {
-        guard let action = pendingMoreAction else { return }
-        pendingMoreAction = nil
-        switch action {
-        case .undo:
-            viewModel.undo()
-        case .redo:
-            viewModel.redo()
-        }
-    }
-
     private func workbookContent(_ workbook: ExcelWorkbook) -> some View {
         VStack(spacing: 0) {
+            ExcelAIChatPanel(
+                isPresented: showsAI,
+                isAvailable: viewModel.selectedSheet != nil,
+                isLargeWorkbook: viewModel.isLargeWorkbook,
+                snapshotProvider: { request in
+                    try await viewModel.makeAISnapshot(for: request)
+                },
+                onApply: viewModel.applyAIPlan,
+                onApplyOperations: viewModel.applyAIWorkbookPlan,
+                onReferencesChanged: viewModel.showAIReferences
+            )
+            formulaBar
             if viewModel.isLargeWorkbook {
                 largeWorkbookControls
                 Divider()
             }
             if let sheet = viewModel.selectedSheet {
-                switch viewMode {
-                case .accessibleRows:
-                    accessibleRows(
-                        sheet: sheet
-                    )
-                case .cellGrid:
-                    ExcelGridView(
-                        sheet: sheet,
-                        workbook: workbook,
-                        regions: viewModel.selectedSheetRegions,
-                        visibleRows: viewModel.isLargeWorkbook
-                            ? viewModel.selectedLargeWindowRows
-                            : nil,
-                        selectedAddress: viewModel.selectedAddress,
-                        onSelect: viewModel.selectCell,
-                        onEdit: { address in
-                            viewModel.selectCell(address)
-                            isEditorFocused = true
-                        },
-                        selectedRange: viewModel.selectedRange,
-                        onRangeSelect: viewModel.selectRange(from:to:),
-                        onSelectRow: viewModel.selectEntireRow,
-                        onSelectColumn: viewModel.selectEntireColumn,
-                        highlightedAddresses: viewModel.aiHighlightedAddresses,
-                        revealAddress: viewModel.navigationRevealAddress ?? viewModel.aiReferenceAddress,
-                        canEditDrawings: viewModel.canEditSelectedSheet && !viewModel.isLargeWorkbook && !viewModel.isSaving,
-                        onMoveDrawing: { selection, expected, anchor in
-                            viewModel.updateDrawingPlacement(selection, expected: expected, anchor: anchor)
-                        },
-                        onEditDrawing: { selection in isEditorFocused = false; drawingEditor = selection },
-                        onDeleteDrawing: { selection in
-                            guard viewModel.selectedSheet?.partPath == selection.sheetPath else { return }
-                            if viewModel.selectedSheetImages.contains(where: { $0.id == selection.id }) { viewModel.removeSheetImage(id: selection.id) }
-                            else { viewModel.removeSheetChart(id: selection.id) }
-                        },
-                        activeDrawingID: viewModel.selectedDrawingID,
-                        onDrawingSelectionChanged: { id in
-                            guard !viewModel.isSaving else { return }
-                            viewModel.selectedDrawingID = id
-                        },
-                        onZoomStatus: viewModel.reportGridZoom
-                    )
-                }
+                ExcelGridView(
+                    sheet: sheet,
+                    workbook: workbook,
+                    regions: viewModel.selectedSheetRegions,
+                    visibleRows: viewModel.isLargeWorkbook
+                        ? viewModel.selectedLargeWindowRows
+                        : nil,
+                    selectedAddress: viewModel.selectedAddress,
+                    onSelect: viewModel.selectCell,
+                    onEdit: { address in
+                        viewModel.selectCell(address)
+                        isEditorFocused = true
+                    },
+                    selectedRange: viewModel.selectedRange,
+                    onRangeSelect: viewModel.selectRange(from:to:),
+                    onSelectRow: viewModel.selectEntireRow,
+                    onOpenRow: openGridRow,
+                    onSelectColumn: viewModel.selectEntireColumn,
+                    highlightedAddresses: viewModel.aiHighlightedAddresses,
+                    revealAddress: viewModel.navigationRevealAddress ?? viewModel.aiReferenceAddress,
+                    canEditDrawings: viewModel.canEditSelectedSheet && !viewModel.isLargeWorkbook && !viewModel.isSaving,
+                    onMoveDrawing: { selection, expected, anchor in
+                        viewModel.updateDrawingPlacement(selection, expected: expected, anchor: anchor)
+                    },
+                    onEditDrawing: { selection in isEditorFocused = false; drawingEditor = selection },
+                    onDeleteDrawing: { selection in
+                        guard viewModel.selectedSheet?.partPath == selection.sheetPath else { return }
+                        if viewModel.selectedSheetImages.contains(where: { $0.id == selection.id }) { viewModel.removeSheetImage(id: selection.id) }
+                        else { viewModel.removeSheetChart(id: selection.id) }
+                    },
+                    activeDrawingID: viewModel.selectedDrawingID,
+                    onDrawingSelectionChanged: { id in
+                        guard !viewModel.isSaving else { return }
+                        viewModel.selectedDrawingID = id
+                    },
+                    onZoomStatus: viewModel.reportGridZoom
+                )
             }
             if let reference = viewModel.aiReferenceAddress,
                let references = viewModel.aiReferences {
@@ -3341,39 +3278,7 @@ struct ExcelWorkbookView: View {
                 .padding(.horizontal, 12)
                 .background(VisionCraftUI.surface)
             }
-            statusBar
-            if viewModel.isLargeWorkbook {
-                Text(
-                    "대용량 문서에서도 AI 검색과 질문을 사용할 수 있습니다. 관련 행만 AI에 전달되며, AI 문서 수정은 일반 문서에서 사용할 수 있습니다."
-                )
-                .font(.caption)
-                .foregroundStyle(VisionCraftUI.secondaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(VisionCraftUI.surface)
-                .accessibilityLabel(
-                    "대용량 문서 안내. 전체 시트에서 AI 검색과 질문을 사용할 수 있습니다. 관련 행만 AI에 전달되며, AI 문서 수정은 일반 문서에서 사용할 수 있습니다."
-                )
-            }
-            Divider()
-            ExcelWorkbookBottomBar(
-                sheetNames: workbook.sheets.map(\.name),
-                selectedSheetIndex: viewModel.selectedSheetIndex,
-                viewMode: $viewMode,
-                onSelectSheet: viewModel.selectSheet,
-                onManageSheets: { isEditorFocused = false; isManagingSheets = true }
-            )
-            ExcelAIChatPanel(
-                isAvailable: viewModel.selectedSheet != nil,
-                isLargeWorkbook: viewModel.isLargeWorkbook,
-                snapshotProvider: { request in
-                    try await viewModel.makeAISnapshot(for: request)
-                },
-                onApply: viewModel.applyAIPlan,
-                onApplyOperations: viewModel.applyAIWorkbookPlan,
-                onReferencesChanged: viewModel.showAIReferences
-            )
+
         }
         .background(VisionCraftUI.background)
     }
@@ -3522,89 +3427,128 @@ struct ExcelWorkbookView: View {
         )
     }
 
-    private func accessibleRows(
-        sheet: ExcelWorksheet
-    ) -> some View {
-        let regions = viewModel.selectedSheetRegions
-        let region = selectedAccessibleRegion(
-            from: regions
-        )
-        return ExcelAccessibleRowsView(
-            sheet: sheet,
-            regions: regions,
-            selectedRegion: region,
-            visibleRows: viewModel.isLargeWorkbook
-                ? Set(viewModel.selectedLargeWindowRows)
-                : nil,
-            selectedAddress: viewModel.selectedAddress,
-            focusRequestID: viewModel.accessibilityFocusRequestID,
-            onSelectRegion: { selectedRegion in
-                selectedRegionID = selectedRegion.id
-                viewModel.selectRegion(selectedRegion)
-            },
-            onEditRow: { row in
-                guard let region else {
-                    return
-                }
-                select(
-                    row: row,
-                    in: region
-                )
-                editingRow = ExcelEditableRow(
-                    regionID: region.id,
-                    row: row
-                )
-            },
-            onShowRowInGrid: { row in
-                guard let region else {
-                    return
-                }
-                select(
-                    row: row,
-                    in: region
-                )
-                viewMode = .cellGrid
-            },
-            referencedRows: Set(viewModel.aiHighlightedAddresses.map(\.row))
-        )
+    private func openGridRow(_ row: Int) {
+        guard let sheet = viewModel.selectedSheet else { return }
+        viewModel.commitEditorText()
+        viewModel.selectEntireRow(row)
+        var titles: [Int: String] = [:]
+        for region in viewModel.selectedSheetRegions where (region.range.start.row...region.range.end.row).contains(row) {
+            for column in region.columns where titles[column.column] == nil {
+                titles[column.column] = column.title
+            }
+        }
+        for address in sheet.cells.keys where address.row == row && titles[address.column] == nil {
+            titles[address.column] = ExcelCellAddress.columnName(address.column)
+        }
+        if titles.isEmpty {
+            for column in 1...max(1, min(30, sheet.maximumColumn)) {
+                titles[column] = ExcelCellAddress.columnName(column)
+            }
+        }
+        let columns = titles.keys.sorted().compactMap { column in
+            titles[column].map { ExcelAccessibleColumn(column: column, title: $0) }
+        }
+        editingRow = ExcelEditableRow(row: row, fields: viewModel.rowFields(for: row, columns: columns))
     }
 
-    private var showsInlineHistory: Bool {
-        !dynamicTypeSize.isAccessibilitySize
-            && (viewMode == .accessibleRows || headerWidth >= 640)
+    private var workbookStatus: String {
+        var parts = [viewModel.status]
+        if viewModel.isAutosaving || viewModel.isSaving {
+            parts.append(AppLocalization.string("자동 저장 중…"))
+        } else if viewModel.hasUnsavedChanges {
+            parts.append(AppLocalization.string("수정됨"))
+        }
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     private var documentHeader: some View {
-        Group {
-            if !viewModel.isLoading,
-               viewModel.selectedSheet != nil,
-               viewMode == .cellGrid {
-                formulaBar
-            } else {
-                HStack(spacing: 8) {
-                    documentBackButton
-                    Spacer(minLength: 0)
-                    if viewModel.selectedSheet != nil {
-                        cellToolsButton
-                    }
-                    if showsInlineHistory {
-                        historyButtons
-                    }
-                    shareWorkbookButton
-                    if !showsInlineHistory {
-                        moreActionsButton
+        HStack(spacing: 4) {
+            documentBackButton
+            if let workbook = viewModel.workbook {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        aiEditButton
+                        toolGroupButton(.format)
+                        toolGroupButton(.table)
+                        Menu {
+                            ForEach(workbook.sheets.indices, id: \.self) { index in
+                                Button {
+                                    isEditorFocused = false
+                                    viewModel.selectSheet(index)
+                                } label: {
+                                    if index == viewModel.selectedSheetIndex {
+                                        Label(workbook.sheets[index].name, systemImage: "checkmark")
+                                    } else {
+                                        Text(workbook.sheets[index].name)
+                                    }
+                                }
+                            }
+                            Section {
+                                Button("시트 관리") { isManagingSheets = true }
+                            } header: {
+                                Text(verbatim: workbookStatus)
+                            }
+                        } label: {
+                            let name = viewModel.selectedSheet?.name ?? ""
+                            HStack(spacing: 8) {
+                                Image(systemName: "tablecells")
+                                    .foregroundStyle(VisionCraftUI.success)
+                                Text(verbatim: "Sheet")
+                                    .font(.footnote)
+                                    .foregroundStyle(VisionCraftUI.secondaryText)
+                                Text(verbatim: name)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(VisionCraftUI.primaryText)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: 160, alignment: .leading)
+                                Image(systemName: "chevron.down")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(VisionCraftUI.secondaryText)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background(VisionCraftUI.success.opacity(0.09))
+                            .overlay(alignment: .bottom) {
+                                Rectangle().fill(VisionCraftUI.success).frame(height: 2)
+                            }
+                            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 7, topTrailingRadius: 7))
+                            .frame(minHeight: 48)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.leading, 6)
+                        .accessibilityLabel(AppLocalization.format("%@ 시트", viewModel.selectedSheet?.name ?? ""))
+                        .accessibilityIdentifier("excel-sheet-menu")
                     }
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(VisionCraftUI.surface)
             }
+            historyButtons
+            shareButton
         }
+        .padding(.horizontal, 8)
+        .background(VisionCraftUI.surface)
         .onGeometryChange(for: CGFloat.self) { geometry in
             geometry.size.width
         } action: { width in
             headerWidth = width
         }
+    }
+
+    private var aiEditButton: some View {
+        Button {
+            viewModel.commitEditorText()
+            isEditorFocused = false
+            showsAI.toggle()
+        } label: {
+            Text("AI 편집")
+                .font(.subheadline.weight(showsAI ? .semibold : .regular))
+                .padding(.horizontal, 12)
+                .frame(minHeight: 48)
+                .background(showsAI ? VisionCraftUI.primary.opacity(0.12) : .clear,
+                            in: RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(showsAI ? .isSelected : [])
     }
 
     private var historyButtons: some View {
@@ -3633,22 +3577,7 @@ struct ExcelWorkbookView: View {
         .tint(VisionCraftUI.primary)
     }
 
-    private var moreActionsButton: some View {
-        Button {
-            isEditorFocused = false
-            setMoreActionsPresented(true)
-        } label: {
-            Image(systemName: "ellipsis")
-                .frame(width: 48, height: 48)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .tint(VisionCraftUI.primary)
-        .disabled(viewModel.isSaving || viewModel.workbook == nil)
-        .accessibilityLabel("더보기")
-    }
-
-    private var shareWorkbookButton: some View {
+    private var shareButton: some View {
         Button {
             isEditorFocused = false
             Task { await beginExport() }
@@ -3659,40 +3588,28 @@ struct ExcelWorkbookView: View {
         }
         .buttonStyle(.borderless)
         .tint(VisionCraftUI.primary)
-        .disabled(viewModel.isSaving || viewModel.workbook == nil)
+        .disabled(isPreparingExport || viewModel.isSaving || viewModel.workbook == nil)
         .accessibilityLabel("XLSX 복사본 공유")
     }
 
-    private var cellToolsButton: some View {
+    private func toolGroupButton(_ group: ExcelToolGroup) -> some View {
         Button {
             isEditorFocused = false
-            setCellToolsPresented(true)
+            presentToolGroup(group)
         } label: {
-            Text("셀 도구")
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(VisionCraftUI.primary.opacity(0.5), lineWidth: 1)
-                }
-                .frame(minHeight: 48)
+            Text(LocalizedStringKey(group.rawValue))
+                .font(.subheadline)
+                .padding(.horizontal, 12)
+                .frame(minWidth: 48, minHeight: 48)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(VisionCraftUI.primary)
-        .opacity(viewModel.selectedSheet == nil ? 0.4 : 1)
-        .fixedSize()
         .disabled(viewModel.selectedSheet == nil)
-        .accessibilityHint(
-            "셀 서식, 행 추가, 이미지·차트 등을 선택합니다."
-        )
     }
 
     private var formulaBar: some View {
         VStack(spacing: 6) {
             HStack(spacing: headerWidth < 640 ? 4 : 8) {
-                documentBackButton
 
                 Button { editingPanel = .range } label: {
                     Text(viewModel.selectedRange?.reference ?? "—")
@@ -3755,15 +3672,7 @@ struct ExcelWorkbookView: View {
                         || viewModel.selectedCellIsSpillResult
                 )
 
-                cellToolsButton
 
-                if showsInlineHistory {
-                    historyButtons
-                }
-                shareWorkbookButton
-                if !showsInlineHistory {
-                    moreActionsButton
-                }
             }
             if let warning = viewModel.validationWarning {
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
@@ -3786,11 +3695,11 @@ struct ExcelWorkbookView: View {
         .background(VisionCraftUI.surface)
     }
 
-    private func setCellToolsPresented(_ isPresented: Bool) {
+    private func presentToolGroup(_ group: ExcelToolGroup?) {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            showsCellTools = isPresented
+            toolGroup = group
         }
     }
 
@@ -3806,7 +3715,6 @@ struct ExcelWorkbookView: View {
             editingPanel = panel
             return
         case .addRow:
-            prepareCurrentAccessibleRegion()
             isAddingRow = true
             return
         case .sheetObjects:
@@ -3888,79 +3796,6 @@ struct ExcelWorkbookView: View {
         )
     }
 
-    private var statusBar: some View {
-        HStack(spacing: 8) {
-            if viewModel.isSaving || viewModel.isAutosaving {
-                ProgressView()
-                    .controlSize(.small)
-            }
-            Text(viewModel.status)
-                .font(.footnote)
-                .foregroundStyle(VisionCraftUI.secondaryText)
-                .lineLimit(2)
-            Spacer()
-            if viewModel.hasUnsavedChanges {
-                Label("수정됨", systemImage: "circle.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(VisionCraftUI.warning)
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(VisionCraftUI.surface)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var accessibleRegions: [ExcelAccessibleRegion] {
-        viewModel.selectedSheetRegions
-    }
-
-    private func selectedAccessibleRegion(
-        from regions: [ExcelAccessibleRegion]
-    ) -> ExcelAccessibleRegion? {
-        if let selectedRegionID,
-           let selected = regions.first(where: {
-               $0.id == selectedRegionID
-           }) {
-            return selected
-        }
-        if let selectedAddress = viewModel.selectedAddress,
-           let selected = regions.first(where: {
-               $0.contains(selectedAddress)
-           }) {
-            return selected
-        }
-        return regions.first
-    }
-
-    private func prepareCurrentAccessibleRegion() {
-        guard let region = selectedAccessibleRegion(
-            from: accessibleRegions
-        ) else {
-            return
-        }
-        selectedRegionID = region.id
-        if let address = viewModel.selectedAddress,
-           region.contains(address) {
-            return
-        }
-        viewModel.selectRegion(region)
-    }
-
-    private func select(
-        row: Int,
-        in region: ExcelAccessibleRegion
-    ) {
-        selectedRegionID = region.id
-        viewModel.selectCell(
-            ExcelCellAddress(
-                row: row,
-                column: region.columns.first?.column
-                    ?? region.range.start.column
-            )
-        )
-    }
-
     private func announce(_ text: String) {
         guard UIAccessibility.isVoiceOverRunning,
               !text.isEmpty else {
@@ -3980,6 +3815,10 @@ struct ExcelWorkbookView: View {
     }
 
     private func beginExport() async {
+        guard !isPreparingExport, !isExporting else { return }
+        isPreparingExport = true
+        defer { isPreparingExport = false }
+        viewModel.commitEditorText()
         do {
             exportDocument = ExcelWorkbookExportDocument(
                 data: try await viewModel.exportData()
@@ -3988,311 +3827,6 @@ struct ExcelWorkbookView: View {
         } catch {
             exportError = error.localizedDescription
         }
-    }
-}
-
-private struct ExcelAccessibleRowsView: View {
-    let sheet: ExcelWorksheet
-    let regions: [ExcelAccessibleRegion]
-    let selectedRegion: ExcelAccessibleRegion?
-    let visibleRows: Set<Int>?
-    let selectedAddress: ExcelCellAddress?
-    let focusRequestID: Int
-    let onSelectRegion: (ExcelAccessibleRegion) -> Void
-    let onEditRow: (Int) -> Void
-    let onShowRowInGrid: (Int) -> Void
-    var referencedRows: Set<Int> = []
-
-    @AccessibilityFocusState private var focusedRow: Int?
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if regions.count > 1 {
-                regionPicker
-                Divider()
-            }
-            if let region = selectedRegion {
-                regionSummary(region)
-                if displayedRows(in: region).isEmpty {
-                    ContentUnavailableView(
-                        "읽을 데이터 행이 없습니다",
-                        systemImage: "table.rows",
-                        description: Text(
-                            "행 추가를 사용하거나 원본 셀 보기에서 내용을 확인하세요."
-                        )
-                    )
-                    .frame(maxHeight: .infinity)
-                } else {
-                    rowList(region)
-                }
-            } else {
-                ContentUnavailableView(
-                    "표 구조를 찾지 못했습니다",
-                    systemImage: "tablecells.badge.ellipsis",
-                    description: Text(
-                        "원본 셀 보기를 사용하면 모든 셀을 확인할 수 있습니다."
-                    )
-                )
-                .frame(maxHeight: .infinity)
-            }
-        }
-        .background(VisionCraftUI.background)
-        .onAppear {
-            moveFocusToSelectedRow()
-        }
-        .onChange(of: focusRequestID) { _, _ in
-            moveFocusToSelectedRow()
-        }
-        .onChange(of: selectedRegion?.id) { _, _ in
-            moveFocusToSelectedRow()
-        }
-    }
-
-    private var regionPicker: some View {
-        Picker(
-            "영역 선택",
-            selection: Binding(
-                get: { selectedRegion?.id ?? regions[0].id },
-                set: { id in
-                    guard let region = regions.first(where: {
-                        $0.id == id
-                    }) else {
-                        return
-                    }
-                    onSelectRegion(region)
-                }
-            )
-        ) {
-            ForEach(regions) { region in
-                Text(region.name).tag(region.id)
-            }
-        }
-        .pickerStyle(.menu)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func regionSummary(
-        _ region: ExcelAccessibleRegion
-    ) -> some View {
-        let rowCount = displayedRows(in: region).count
-        return HStack(spacing: 8) {
-            Image(systemName: "rectangle.grid.1x2")
-            Text(
-                AppLocalization.format(
-                    "%lld개 데이터 행 · %lld개 열",
-                    rowCount,
-                    region.columns.count
-                )
-            )
-            Spacer()
-            Text(region.range.reference)
-                .font(.caption.monospaced())
-                .foregroundStyle(VisionCraftUI.secondaryText)
-        }
-        .font(.subheadline.weight(.semibold))
-        .foregroundStyle(VisionCraftUI.primaryText)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(VisionCraftUI.surfaceVariant)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            AppLocalization.format(
-                "%@ 영역. %lld개 읽을 행, %lld개 열. 범위 %@",
-                region.name,
-                rowCount,
-                region.columns.count,
-                region.range.reference
-            )
-        )
-        .accessibilityAddTraits(.isHeader)
-    }
-
-    private func rowList(
-        _ region: ExcelAccessibleRegion
-    ) -> some View {
-        let rows = displayedRows(in: region)
-        return List {
-            ForEach(
-                Array(rows.enumerated()),
-                id: \.element
-            ) { index, row in
-                rowButton(
-                    row: row,
-                    dataIndex: index,
-                    region: region
-                )
-                .id(row)
-            }
-        }
-        .listStyle(.plain)
-        .accessibilityLabel(
-            AppLocalization.format(
-                "%@ 시트의 %@ 영역",
-                sheet.name,
-                region.name
-            )
-        )
-        .accessibilityRotor("행") {
-            ForEach(
-                Array(rows.enumerated()),
-                id: \.element
-            ) { index, row in
-                AccessibilityRotorEntry(
-                    AppLocalization.format(
-                        "%lld번째 데이터 행",
-                        index + 1
-                    ),
-                    id: row
-                )
-            }
-        }
-        .accessibilityRotor("수식이 있는 행") {
-            ForEach(formulaRows(in: region), id: \.self) { row in
-                AccessibilityRotorEntry(
-                    AppLocalization.format("원본 %lld행", row),
-                    id: row
-                )
-            }
-        }
-    }
-
-    private func rowButton(
-        row: Int,
-        dataIndex: Int,
-        region: ExcelAccessibleRegion
-    ) -> some View {
-        let populatedColumns = region.columns.filter {
-            !displayValue(row: row, column: $0.column).isEmpty
-        }
-        let primaryColumn = populatedColumns.first
-        let secondaryColumns = Array(populatedColumns.dropFirst())
-        let isSelected = selectedAddress?.row == row
-        return Button {
-            onEditRow(row)
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(verbatim: String(dataIndex + 1))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(VisionCraftUI.secondaryText)
-                    Spacer()
-                    if referencedRows.contains(row) {
-                        Label("참조", systemImage: "square.on.square")
-                            .font(.caption)
-                            .foregroundStyle(Color.purple)
-                    }
-                    Image(systemName: "chevron.right")
-                        .foregroundStyle(VisionCraftUI.secondaryText)
-                }
-                if let primaryColumn {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(primaryColumn.title)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(VisionCraftUI.secondaryText)
-                            .frame(minWidth: 72, alignment: .leading)
-                        Text(
-                            displayValue(
-                                row: row,
-                                column: primaryColumn.column
-                            )
-                        )
-                        .font(.headline)
-                        .foregroundStyle(VisionCraftUI.primaryText)
-                    }
-                }
-                ForEach(secondaryColumns) { column in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(column.title)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(VisionCraftUI.secondaryText)
-                            .frame(minWidth: 72, alignment: .leading)
-                        Text(
-                            displayValue(
-                                row: row,
-                                column: column.column
-                            )
-                        )
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(VisionCraftUI.primaryText)
-                    }
-                }
-            }
-            .padding(.vertical, 6)
-            .overlay {
-                if referencedRows.contains(row) {
-                    Rectangle()
-                        .inset(by: 1)
-                        .stroke(Color.purple, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            rowAccessibilityLabel(
-                row: row,
-                dataIndex: dataIndex,
-                region: region
-            ) + (referencedRows.contains(row) ? ". " + AppLocalization.string("대화 관련 셀") : "")
-        )
-        .accessibilityHint("두 번 탭하면 이 행의 모든 값을 편집합니다.")
-        .accessibilityAddTraits(
-            isSelected ? [.isButton, .isSelected] : .isButton
-        )
-        .accessibilityAction(named: "원본 셀에서 보기") {
-            onShowRowInGrid(row)
-        }
-        .accessibilityFocused($focusedRow, equals: row)
-    }
-
-    private func rowAccessibilityLabel(
-        row: Int,
-        dataIndex: Int,
-        region: ExcelAccessibleRegion
-    ) -> String {
-        ExcelAccessibleRows.label(row: row, dataIndex: dataIndex, region: region, sheet: sheet)
-    }
-
-    private func displayValue(
-        row: Int,
-        column: Int
-    ) -> String {
-        ExcelAccessibleRows.displayValue(row: row, column: column, sheet: sheet)
-    }
-
-    private func formulaRows(
-        in region: ExcelAccessibleRegion
-    ) -> [Int] {
-        displayedRows(in: region).filter { row in
-            region.columns.contains { column in
-                sheet.cell(
-                    at: ExcelCellAddress(
-                        row: row,
-                        column: column.column
-                    )
-                )?.formula?.isEmpty == false
-            }
-        }
-    }
-
-    private func moveFocusToSelectedRow() {
-        guard let row = selectedAddress?.row,
-              selectedRegion?.rowNumbers.contains(row) == true else {
-            return
-        }
-        Task { @MainActor in
-            await Task.yield()
-            focusedRow = row
-        }
-    }
-
-    private func displayedRows(
-        in region: ExcelAccessibleRegion
-    ) -> [Int] {
-        ExcelAccessibleRows.displayedRows(in: region, sheet: sheet, visibleRows: visibleRows)
     }
 }
 
@@ -4307,6 +3841,7 @@ struct ExcelGridView: View {
     var selectedRange: ExcelCellRange? = nil
     var onRangeSelect: ((ExcelCellAddress, ExcelCellAddress) -> Void)? = nil
     var onSelectRow: ((Int) -> Void)? = nil
+    var onOpenRow: ((Int) -> Void)? = nil
     var onSelectColumn: ((Int) -> Void)? = nil
     var highlightedAddresses: Set<ExcelCellAddress> = []
     var revealAddress: ExcelCellAddress? = nil
@@ -4321,6 +3856,7 @@ struct ExcelGridView: View {
 
     @State private var zoomScale: CGFloat = 1
     @State private var windowAddress: ExcelCellAddress?
+    @State private var lastTappedCell: ExcelCellAddress?
     @State private var selectedDrawingID: String?
     @State private var drawingRevealAddress: ExcelCellAddress?
     @State private var drawingPreview: (id: String, original: ExcelDrawingAnchor, rect: CGRect)?
@@ -4355,23 +3891,42 @@ struct ExcelGridView: View {
             contentSize: size,
             zoomScale: $zoomScale,
             zoomRange: zoomRange,
-            onTap: { point in
+            onTap: { point, tapCount in
                 if let item = drawingItems.reversed().first(where: { drawingRect($0)?.contains(point) == true }) {
+                    lastTappedCell = nil
                     selectedDrawingID = item.id
                     return
                 }
                 selectedDrawingID = nil
                 if point.y < 42, point.x >= rowHeaderWidth {
+                    lastTappedCell = nil
                     var edge = rowHeaderWidth
                     for column in displayedGridColumns {
                         edge += columnWidth(column)
                         if point.x < edge { onSelectColumn?(column); break }
                     }
                 } else if point.x < rowHeaderWidth, let row = gridRows.first(where: { point.y >= $0.y && point.y < $0.y + $0.height }) {
-                    onSelectRow?(row.id)
-                } else if let address = cellAddress(at: point) { onSelect(address) }
+                    lastTappedCell = nil
+                    (onOpenRow ?? onSelectRow)?(row.id)
+                } else if let address = cellAddress(at: point) {
+                    let cell = sheet.canonicalAddress(for: address)
+                    if tapCount > 1, lastTappedCell == cell {
+                        lastTappedCell = nil
+                        onEdit(cell)
+                    } else {
+                        lastTappedCell = cell
+                        onSelect(cell)
+                    }
+                } else {
+                    lastTappedCell = nil
+                }
             },
             onRangeDrag: { start, end in
+                lastTappedCell = nil
+                if start.x < rowHeaderWidth, let row = gridRows.first(where: { start.y >= $0.y && start.y < $0.y + $0.height }) {
+                    onSelectRow?(row.id)
+                    return
+                }
                 selectedDrawingID = nil
                 drawingPreview = nil
                 if let first = cellAddress(at: start), let last = cellAddress(at: end) { onRangeSelect?(first, last) }
@@ -4440,7 +3995,7 @@ struct ExcelGridView: View {
         .onChange(of: revealAddress) { _, address in
             if let address { windowAddress = address; drawingRevealAddress = nil; selectedDrawingID = nil; drawingPreview = nil }
         }
-        .onChange(of: sheet.id) { _, _ in windowAddress = revealAddress; selectedDrawingID = activeDrawingID; drawingRevealAddress = nil; drawingPreview = nil }
+        .onChange(of: sheet.id) { _, _ in lastTappedCell = nil; windowAddress = revealAddress; selectedDrawingID = activeDrawingID; drawingRevealAddress = nil; drawingPreview = nil }
         .onChange(of: sheet.drawingObjects) { _, _ in
             drawingPreview = nil
             if selectedDrawing == nil { selectedDrawingID = activeDrawingID; drawingRevealAddress = nil }
@@ -4643,8 +4198,11 @@ struct ExcelGridView: View {
                 .frame(width: rowHeaderWidth * renderScale, height: rowHeight(row) * renderScale)
                 .background(VisionCraftUI.surfaceVariant)
                 .overlay(alignment: .trailing) { Divider() }
-                .accessibilityLabel(AppLocalization.format("%lld행 머리글", row))
-                .accessibilityAddTraits(.isHeader)
+                .accessibilityLabel(AppLocalization.format("%lld행 읽기·편집", row))
+                .accessibilityIdentifier("excel-row-\(row)")
+                .accessibilityAddTraits([.isHeader, .isButton])
+                .accessibilityAction { (onOpenRow ?? onSelectRow)?(row) }
+                .accessibilityAction(named: "행 전체 선택") { onSelectRow?(row) }
                 .accessibilityHidden(row > sheet.maximumRow || visible.minX >= rowHeaderWidth)
             ForEach(gridColumns) { column in
                 if column.x + column.width <= visible.minX || column.x >= visible.maxX || sheet.mergedRange(containing: ExcelCellAddress(row: row, column: column.id)) != nil {

@@ -92,7 +92,7 @@ private nonisolated final class AppleHWPTextMeasurementSession: HWPTextMeasureme
             }
             self.attributed = measuredText(runs)
         case .flow:
-            self.attributed = MainActor.assumeIsolated {
+            @MainActor func flowText() -> NSAttributedString {
                 let attributed = NSMutableAttributedString(string: "")
                 for run in runs {
                     let size = run.displayFontSize(fallback: 10)
@@ -121,6 +121,12 @@ private nonisolated final class AppleHWPTextMeasurementSession: HWPTextMeasureme
                             ]))
                 }
                 return attributed
+            }
+            // Flow metrics use the main-actor font registry, including when pages load in a detached task.
+            if Thread.isMainThread {
+                self.attributed = MainActor.assumeIsolated { flowText() }
+            } else {
+                self.attributed = DispatchQueue.main.sync { flowText() }
             }
         case .listMarker:
             let run = runs[0]

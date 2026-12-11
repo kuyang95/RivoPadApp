@@ -279,7 +279,7 @@ struct UnifiedMailInbox: View {
             selectedID: "",
             onSelect: { _ in
                 Task { @MainActor in
-                    await logout.signOut(account)
+                    await logout.signOut(store: account.storeIdentifier)
                     selection = nil
                 }
             },

@@ -447,7 +447,7 @@ enum AccessibleWebAppearance {
     pending.clear();
   }
   function schedule(root) {
-    if (!config.enabled || window.__rivoBrowserPreparation || window.__rivoMailView?.ready()) return;
+    if (!config.enabled || window.__rivoBrowserPreparation) return;
     if (!(root instanceof Element) || root === style || root.matches(skipped)) return;
     if (pending.has(document.documentElement)) return;
     pending.add(root.closest(iconControl) || root);
@@ -593,7 +593,6 @@ enum AccessibleWebAppearance {
       schedule((label || control).parentElement || control);
     }, true);
   }
-  document.addEventListener('rivo-service-original',()=>mount(true));
   document.addEventListener('DOMContentLoaded',()=>mount(true),{once:true});
   window.addEventListener('pageshow',()=>mount());
   window.addEventListener('resize', () => schedule(document.documentElement));

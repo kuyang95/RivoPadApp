@@ -304,7 +304,7 @@ struct ListeningView: View {
     @ViewBuilder private func listStatus(busy: Bool, message: String, retry: @escaping () -> Void) -> some View {
         if busy {
             HStack(spacing: 14) {
-                ProgressView().tint(ListeningAppearance.accent).accessibilityHidden(true)
+                MediaStartIndicator(kind: model.tab == "radio" ? .radio : .podcast)
                 Text(text("listen.loading")).visionCraftAndroidText(20).foregroundStyle(ListeningAppearance.secondary)
             }
         }
@@ -430,6 +430,7 @@ struct ListeningView: View {
             }
             Text(verbatim: [subtitle(item), model.currentProgram?.timeRange ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
                 .visionCraftAndroidText(18).foregroundStyle(ListeningAppearance.secondary)
+            if model.buffering && !model.playbackError { MediaStartIndicator(kind: .radio) }
             if model.playing || model.buffering || model.playbackError {
                 Text(verbatim: playbackStatus).visionCraftAndroidText(20).foregroundStyle(ListeningAppearance.accent)
             }
@@ -452,6 +453,7 @@ struct ListeningView: View {
                 Text(verbatim: item.subtitle).visionCraftAndroidText(18).foregroundStyle(ListeningAppearance.accent)
                 Text(verbatim: item.title).visionCraftAndroidText(28, weight: .medium, relativeTo: .largeTitle)
                     .accessibilityAddTraits(.isHeader)
+                if model.buffering && !model.playbackError { MediaStartIndicator(kind: .podcast) }
                 if model.buffering || model.playbackError {
                     Text(verbatim: playbackStatus).visionCraftAndroidText(18).foregroundStyle(ListeningAppearance.accent)
                 }

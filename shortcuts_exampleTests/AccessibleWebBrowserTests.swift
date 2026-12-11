@@ -32,7 +32,7 @@ final class AccessibleWebBrowserTests: XCTestCase {
         XCTAssertTrue(result["backgroundPhoto"]?.contains("data:image") == true)
         XCTAssertEqual(result["gradient"], "none")
         XCTAssertEqual(result["mask"], "rgb(241, 243, 244)")
-        XCTAssertEqual(result["indicator"], "rgb(187, 198, 215)")
+        XCTAssertEqual(result["indicator"], "rgb(154, 160, 166)")
 
         _ = try await web.evaluateJavaScript("document.querySelector('input').value = '선택한 상품';")
         try await setAppearance(web, enabled: false)

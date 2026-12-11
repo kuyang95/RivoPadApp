@@ -132,6 +132,7 @@ final class HWPDocumentNavigationTests: XCTestCase {
         navigation.query = cell.text
         XCTAssertTrue(navigation.results.contains { $0.pageIndex == 4 && $0.blockID == cell.id })
         let layout = navigation.viewport
+        XCTAssertEqual(layout.pageRects.first?.minY, 0)
         XCTAssertEqual(layout.pageIndex(in: layout.pageRects[4]), 4)
         XCTAssertGreaterThan(layout.contentSize.height, layout.pageRects[4].maxY)
         for rect in layout.pageRects {
@@ -151,6 +152,15 @@ final class HWPDocumentNavigationTests: XCTestCase {
         controller.view.setNeedsLayout()
         controller.view.layoutIfNeeded()
         return controller
+    }
+
+    func testInitialWidthFitKeepsFirstPageTopVisible() {
+        let controller = controller(size: CGSize(width: 635, height: 862))
+        defer { withExtendedLifetime(controller) {} }
+        controller.viewDidLayoutSubviews()
+        let scroll = controller.scrollView
+        XCTAssertGreaterThan(scroll.zoomScale, 1)
+        XCTAssertEqual(scroll.contentOffset.y, 0, accuracy: 0.1)
     }
 
     func testZoomControlsKeepPaperAndCaretCoordinatesStableAcrossRefreshes() throws {
@@ -186,7 +196,7 @@ final class HWPDocumentNavigationTests: XCTestCase {
         controller.update(contentSize: size,
             scrollRequest: .init(rect: CGRect(x: 20, y: 9_700, width: 595, height: 280), alignsPageTop: true),
             zoomRequest: .init(scale: 2)) { _, _ in AnyView(Color.clear) }
-        XCTAssertEqual(scroll.contentOffset.y, 19_400 - 40, accuracy: 1)
+        XCTAssertEqual(scroll.contentOffset.y, 19_400, accuracy: 1)
         XCTAssertLessThanOrEqual(scroll.contentOffset.y, scroll.contentSize.height - scroll.bounds.height)
         controller.update(contentSize: size, scrollRequest: nil, zoomRequest: .init(scale: nil)) { _, _ in AnyView(Color.clear) }
         controller.view.frame.size = CGSize(width: 320, height: 500)

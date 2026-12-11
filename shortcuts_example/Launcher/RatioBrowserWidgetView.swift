@@ -43,7 +43,8 @@ struct RatioBrowserWidgetView: View {
     var preview = false
     var onClose: () -> Void = {}
     var showsMailInboxBackButton = false
-    var onPageTurn: (Int) -> Void = { _ in }
+    var showsWidgetHistoryBackButton = false
+    var onPageTurn: ((Int) -> Void)? = nil
     var onPageDrag: ((CGFloat) -> Void)? = nil
     // A missing completion handler lets the native swipe use onPageTurn.
     var onPageDragEnd: ((Bool) -> Void)? = nil
@@ -51,7 +52,7 @@ struct RatioBrowserWidgetView: View {
         Group {
             if let browser = session.browser, !session.expanded {
                 AccessibleWebBrowserView(browser: browser, embedded: true, ownsSession: false, contentActive: active,
-                    showsMailInboxBackButton: showsMailInboxBackButton,
+                    showsMailInboxBackButton: showsMailInboxBackButton, showsWidgetHistoryBackButton: showsWidgetHistoryBackButton,
                     onClose: { browser.resetExitRequest(); onClose() })
             } else if session.easyYouTube && active && !session.expanded {
                 EasyYouTubeCheckingAccountView()
@@ -59,7 +60,10 @@ struct RatioBrowserWidgetView: View {
         }
         .task(id: active) {
             if active {
-                session.start(); session.browser?.setContentActive(scenePhase == .active); session.browser?.onLauncherPageTurn = { [weak model = session.browser, onPageTurn] delta in if model?.showingShorts == false { onPageTurn(delta) } }
+                session.start(); session.browser?.setContentActive(scenePhase == .active)
+                session.browser?.onLauncherPageTurn = onPageTurn.map { turn in
+                    { [weak model = session.browser] delta in if model?.showingShorts == false { turn(delta) } }
+                }
                 session.browser?.onLauncherPageDrag = onPageDrag.map { drag in
                     { [weak model = session.browser] delta in if model?.showingShorts == false { drag(delta) } }
                 }

@@ -42,8 +42,8 @@ final class HomeImportRequestPresenterTests: XCTestCase {
         _ = try await element(in: window) { $0.accessibilityLabel == "대체 홈" }
 
         router.requestTextSource()
-        _ = try await element(in: window) { self.matches($0.accessibilityLabel ?? "", "이미지") }
-        _ = try await element(in: window) { self.matches($0.accessibilityLabel ?? "", "문서") }
+        _ = try await element(in: window) { self.matches(($0.accessibilityLabel ?? "").components(separatedBy: ". ").first ?? "", "이미지") }
+        _ = try await element(in: window) { self.matches(($0.accessibilityLabel ?? "").components(separatedBy: ". ").first ?? "", "문서") }
         XCTAssertFalse(elements(in: window).contains { $0.accessibilityLabel == "대체 홈" },
             "the home under the dialog is hidden from VoiceOver")
 
@@ -54,7 +54,7 @@ final class HomeImportRequestPresenterTests: XCTestCase {
         XCTAssertTrue(close.accessibilityActivate())
         _ = try await element(in: window) { $0.accessibilityLabel == "대체 홈" }
         router.requestTextSource()
-        _ = try await element(in: window) { self.matches($0.accessibilityLabel ?? "", "문서") }
+        _ = try await element(in: window) { self.matches(($0.accessibilityLabel ?? "").components(separatedBy: ". ").first ?? "", "문서") }
     }
 
     func testFileImportRequestPresentsTheDocumentPicker() async throws {

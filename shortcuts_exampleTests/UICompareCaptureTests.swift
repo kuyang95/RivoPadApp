@@ -280,18 +280,17 @@ final class UICompareCaptureTests: XCTestCase {
             capture("excel-grid")
         }
 
-        await attempt("excel-simple") {
-            // excel-simple
-            setSegment("간편")
+        await attempt("excel-row") {
+            try await activate { $0.identifier == "excel-row-7" }
             await pump(1.2)
-            capture("excel-simple")
+            capture("excel-row")
         }
 
         await attempt("excel-celltools") {
             // excel-celltools + excel-tool-format (표시 형식 page of the cell tools dialog)
             try await openExcel(url)
             try await selectExcelCell("B3")
-            try await activate(label: "셀 도구")
+            try await activate(label: "서식")
             _ = await waitFor(timeout: 4) { $0.label.hasPrefix("표시 형식") }
             await pump(1.5)
             capture("excel-celltools")
@@ -304,7 +303,7 @@ final class UICompareCaptureTests: XCTestCase {
             // excel-tool-font (+ color-picker)
             try await openExcel(url)
             try await selectExcelCell("B3")
-            try await activate(label: "셀 도구")
+            try await activate(label: "서식")
             _ = await waitFor(timeout: 4) { $0.label.hasPrefix("글꼴·색·테두리") }
             try await activate { $0.label.hasPrefix("글꼴·색·테두리") }
             _ = await waitFor(timeout: 4) { $0.label == "닫기" }
@@ -318,7 +317,7 @@ final class UICompareCaptureTests: XCTestCase {
             // excel-tool-sortfilter
             try await openExcel(url)
             try await selectExcelCell("B3")
-            try await activate(label: "셀 도구")
+            try await activate(label: "표")
             _ = await waitFor(timeout: 4) { $0.label.hasPrefix("정렬·필터·찾기") }
             try await activate { $0.label.hasPrefix("정렬·필터·찾기") }
             _ = await waitFor(timeout: 4) { $0.label == "닫기" }
@@ -341,6 +340,7 @@ final class UICompareCaptureTests: XCTestCase {
             // so the reply is the app's own offline notice (no network request).
             try await openExcel(url)
             try await selectExcelCell("B3")
+            try await activate(label: "AI 편집")
             capture("excel-ai-empty")
             if let input = findTextInput(accessibilityLabelContaining: "AI에게") {
                 input.becomeFirstResponder()
@@ -422,7 +422,7 @@ final class UICompareCaptureTests: XCTestCase {
         await attempt("간편") {
             // 간편
             try await openHWP(pristine)
-            setSegment("간편")
+            try await switchHWPView(to: "간편 보기")
             await pump(1.5)
             capture("hwp-simple")
         }
@@ -475,7 +475,7 @@ final class UICompareCaptureTests: XCTestCase {
 
     private func openExcel(_ url: URL) async throws {
         await show(ExcelWorkbookView(fileURL: url))
-        guard await waitFor(timeout: 20, { $0.label == "셀 도구" }) != nil else {
+        guard await waitFor(timeout: 20, { $0.identifier == "excel-sheet-menu" }) != nil else {
             dumpAX("excel-open-failed")
             throw failure("Excel did not finish loading")
         }
@@ -483,8 +483,10 @@ final class UICompareCaptureTests: XCTestCase {
         // The grid is a nested hosting view with a stale accessibility tree until its
         // content changes; switching sheets away and back rebuilds it.
         if await waitFor(timeout: 2, { $0.label.hasSuffix(" A2 셀") }) == nil {
-            try await activate(label: "Invoice 시트")
-            try await activate(label: "Employees 시트")
+            try await activate { $0.identifier == "excel-sheet-menu" }
+            try await activate(label: "Invoice")
+            try await activate { $0.identifier == "excel-sheet-menu" }
+            try await activate(label: "Employees")
             await pump(0.8)
         }
     }
@@ -553,13 +555,18 @@ final class UICompareCaptureTests: XCTestCase {
         return url
     }
 
+    private func switchHWPView(to title: String) async throws {
+        try await activate(label: "더보기")
+        try await activate(label: title)
+    }
+
     private func openHWP(_ source: URL) async throws {
         let folder = workDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appendingPathComponent(source.lastPathComponent)
         try FileManager.default.copyItem(at: source, to: url)
         await show(HWPDocumentView(fileURL: url))
-        guard await waitFor(timeout: 30, { $0.label.contains("개 문단") }) != nil else {
+        guard await waitFor(timeout: 30, { $0.identifier == "hwp-page-info" }) != nil else {
             dumpAX("hwp-open-failed"); capture("_hwp-open-failed-\(logLines.count)")
             throw failure("HWP did not finish loading")
         }
@@ -567,8 +574,8 @@ final class UICompareCaptureTests: XCTestCase {
         // The canvas lives in a nested hosting view whose accessibility tree can be stale;
         // switching view mode rebuilds it (same document, same scroll position at the top).
         if await waitFor(timeout: 3, { $0.identifier.hasPrefix("hwp-inline-target-") }) == nil {
-            setSegment("간편"); await pump(1.0)
-            setSegment("원본"); await pump(1.5)
+            try await switchHWPView(to: "간편 보기"); await pump(1.0)
+            try await switchHWPView(to: "원본 보기"); await pump(1.5)
             if await waitFor(timeout: 8, { $0.identifier.hasPrefix("hwp-inline-target-") }) == nil {
                 log("HWP inline targets still missing after view-mode toggle")
             }

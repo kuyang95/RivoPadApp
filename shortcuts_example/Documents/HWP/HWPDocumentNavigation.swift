@@ -20,7 +20,7 @@ struct HWPDocumentViewportLayout {
 
     init(pages: [HWPOriginalCanvasPage]) {
         let width = max(1, pages.map { $0.layout.widthPoints }.max() ?? 595) + 40
-        var y = 20.0
+        var y = 0.0
         pageRects = pages.map { page in
             let rect = CGRect(x: (width - page.layout.widthPoints) / 2, y: y,
                 width: page.layout.widthPoints, height: page.layout.heightPoints)

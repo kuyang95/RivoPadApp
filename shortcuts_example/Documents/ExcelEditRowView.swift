@@ -73,7 +73,7 @@ struct ExcelEditRowView: View {
 
     private var header: some View {
         HStack(spacing: 16) {
-            Text(AppLocalization.format("%lld행 편집", session.row))
+            Text(AppLocalization.format(session.isEditable ? "%lld행 읽기·편집" : "%lld행 읽기", session.row))
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(VisionCraftUI.primaryText)
                 .accessibilityAddTraits(.isHeader)

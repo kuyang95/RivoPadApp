@@ -2,8 +2,7 @@ import SwiftUI
 import UIKit
 
 struct LauncherHomeOptions {
-    let widgetNavigation: CategoryWidgetNavigation?
-    let addWidgets: () -> Void
+    let openSettings: () -> Void
     let openAllApps: () -> Void
 }
 
@@ -47,7 +46,7 @@ struct HomeView: View {
             homeBackground
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
-                .gesture(LongPressGesture().onEnded { _ in launcher?.addWidgets() },
+                .gesture(LongPressGesture().onEnded { _ in launcher?.openSettings() },
                          including: launcher != nil && openCategory == nil ? .gesture : .none)
 
             GeometryReader { geometry in
@@ -123,7 +122,10 @@ struct HomeView: View {
             guard isHomeVisible, let actionID = lastCategoryActionID else { return }
             await Task.yield()
             guard !Task.isCancelled else { return }
-            if openCategory?.items.contains(where: { $0.id == actionID }) == true {
+            let detailContainsAction = openCategory?.items.contains { $0.id == actionID } == true
+            let homeContainsAction = launcher != nil && openCategory == nil
+                && launcherShortcutActions.contains { $0.id == actionID }
+            if detailContainsAction || homeContainsAction {
                 categoryReadingFocus = actionID
             }
             lastCategoryActionID = nil
@@ -219,9 +221,11 @@ struct HomeView: View {
         case "listening": "HomeActionListeningNoOutline"
         case "easy-mail": "HomeActionMailNoOutline"
         case "ai-web": "HomeActionAIPlatforms"
+        case "media": "HomePosterMedia"
         case "easy-browser": "HomeActionBrowserNoOutline"
         case "easy-youtube": "HomeActionYouTubeNoOutline"
         case "news": "HomeActionNewsNoOutline"
+        case "vision-link": "HomePosterVisionLink"
         default: nil
         }
     }
@@ -252,22 +256,44 @@ struct HomeView: View {
             }
         }
         if let launcher, openCategory == nil {
-            VStack(spacing: 8) {
-                VisionCraftHomeCategoryGrid(categories: categories,
-                    columns: columns == 4 && categories.count > 4 ? 3 : 2,
-                    fillsHeight: true,
-                    onPosterLongPress: launcher.addWidgets,
-                    readingFocus: $categoryReadingFocus,
-                    onOpen: onOpen)
+            let homeTiles = categories.filter { $0.id == "camera" || $0.id == "reading" }
+            let shortcuts = launcherShortcutActions
+            let shortcutRows = max(4, (shortcuts.count + 1) / 2)
+            VStack(spacing: 12) {
+                GeometryReader { geometry in
+                    let columnWidth = max(0, (geometry.size.width - 16) / 2)
+                    let gridHeight = geometry.size.height
+                    HStack(alignment: .top, spacing: 16) {
+                        VisionCraftHomeCategoryGrid(categories: homeTiles,
+                            columns: 1,
+                            fillsHeight: true,
+                            onPosterLongPress: launcher.openSettings,
+                            readingFocus: $categoryReadingFocus,
+                            onOpen: onOpen)
+                            .frame(width: columnWidth, height: gridHeight)
+                        CategoryLauncherShortcuts(
+                            shortcuts: shortcuts,
+                            artworkName: categoryActionArtName,
+                            cellWidth: columnWidth / 2, rowHeight: gridHeight / CGFloat(shortcutRows),
+                            onSelected: { lastCategoryActionID = $0 },
+                            onSettings: launcher.openSettings,
+                            readingFocus: $categoryReadingFocus
+                        )
+                        .frame(width: columnWidth)
+                    }
+                }
+                CategoryLauncherTools(
+                    cellSide: max(0, (availableSize.width - 80) / 4),
+                    onAllApps: launcher.openAllApps,
+                    onSettings: launcher.openSettings,
+                    readingFocus: $categoryReadingFocus
+                )
             }
             .padding(.horizontal, 24)
             .padding(.top, 12)
             .padding(.bottom, 16)
-            .launcherHomeSwipe(height: availableSize.height, onCatalog: launcher.openAllApps)
-            .modifier(CategoryWidgetPageSwipe(navigation: launcher.widgetNavigation))
             .accessibilityAction(named: Text("전체 앱·기능"), launcher.openAllApps)
-            .accessibilityAction(named: Text("위젯 추가"), launcher.addWidgets)
-            .modifier(CategoryWidgetPageActions(navigation: launcher.widgetNavigation))
+            .accessibilityAction(named: Text("설정"), launcher.openSettings)
         } else {
             ScrollView {
                 VisionCraftHomeTilePageLayout(
@@ -386,6 +412,29 @@ struct HomeView: View {
         let news = VisionCraftActionItem(id: "news", icon: "newspaper", title: "뉴스",
             description: "주제별로 뉴스를 찾아 기사를 읽습니다.", action: { appRouter.route = .mediaWidget(.news) })
         return [books, radio, email, browser, youtube, news]
+    }
+
+    private var launcherMediaActions: [VisionCraftActionItem] {
+        let media = showsMedia ? mediaActions(inCategory: true) : []
+        return media + connectionActions.map { action in
+            VisionCraftActionItem(id: action.id, icon: action.icon, title: "비전링크",
+                description: action.description, action: action.action)
+        }
+    }
+
+    private var launcherShortcutActions: [VisionCraftActionItem] {
+        let ai = chatActions.first { $0.id == "new-chat" }.map { action in
+            VisionCraftActionItem(id: action.id, icon: action.icon, title: "AI",
+                description: action.description, action: action.action)
+        }
+        var shortcuts = [ai].compactMap { $0 }
+        if showsMedia {
+            shortcuts.append(VisionCraftActionItem(id: "media", icon: "globe", title: "미디어",
+                description: "listen.media_description") {
+                    openCategory = homeCategories.first { $0.id == "media" }
+                })
+        }
+        return shortcuts + launcherMediaActions
     }
 
     private var chatActions: [VisionCraftActionItem] {
@@ -703,6 +752,9 @@ private enum HomeRemoteStatusTone {
 /// Android `AllSettingsScreen`(`HomeSettings.kt`): 뒤로 가기 + 제목 + 설정 그룹(목록형 홈과 같은 패널).
 /// 카테고리형일 때만 맨 아래에 업데이트 기록.
 struct HomeAllSettingsView: View {
+    var onBack: (() -> Void)? = nil
+    var onLauncherSettings: (() -> Void)? = nil
+
     @Environment(\.dismiss) private var dismiss
     @AppStorage(HomeLayoutMode.storageKey) private var homeLayoutModeRaw = HomeLayoutMode.list.rawValue
     @State private var documentAppearance =
@@ -716,10 +768,16 @@ struct HomeAllSettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     VisionCraftScreenTitleRow(
-                        title: "전체 설정",
-                        onBack: { dismiss() }
+                        title: onLauncherSettings == nil ? "전체 설정" : "설정",
+                        onBack: onBack ?? { dismiss() }
                     )
                     Color.clear.frame(height: 20).accessibilityHidden(true)
+                    if let onLauncherSettings {
+                        VisionCraftSettingsGroup {
+                            VisionCraftSettingsNavigationRow(title: "런처 설정", icon: "gearshape", action: onLauncherSettings)
+                        }
+                        .padding(.bottom, 20)
+                    }
                     HomeSettingsPanel(
                         selectionDialog: $selectionDialog,
                         showsFontSelection: $showsFontSelection,

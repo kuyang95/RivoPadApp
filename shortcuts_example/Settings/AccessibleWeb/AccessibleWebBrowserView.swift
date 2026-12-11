@@ -10,6 +10,7 @@ struct AccessibleWebBrowserView: View {
     @StateObject private var browser: AccessibleWebBrowserModel
     @State private var address = "https://www.google.com"
     @FocusState private var addressFocused: Bool
+    @State private var confirmingYouTubeLogout = false
     @State private var listening = false
     @State private var ownsRecording = false
     @State private var speechTask: Task<Void, Never>?
@@ -18,6 +19,7 @@ struct AccessibleWebBrowserView: View {
     private var embedded = false
     private var contentActive = true
     private var ownsSession = true
+    private var showsWidgetHistoryBackButton = false
     private var showsMailInboxBackButton = false
     private var onExpand: (() -> Void)?
     private var onClose: (() -> Void)?
@@ -32,12 +34,13 @@ struct AccessibleWebBrowserView: View {
     }
 
     init(browser: AccessibleWebBrowserModel, embedded: Bool = false, ownsSession: Bool = true,
-         contentActive: Bool = true, showsMailInboxBackButton: Bool = false,
+         contentActive: Bool = true, showsMailInboxBackButton: Bool = false, showsWidgetHistoryBackButton: Bool = false,
          onExpand: (() -> Void)? = nil, onClose: (() -> Void)? = nil) {
         _browser = StateObject(wrappedValue: browser)
         _address = State(initialValue: browser.currentAddress)
         self.embedded = embedded; self.ownsSession = ownsSession
         self.contentActive = contentActive
+        self.showsWidgetHistoryBackButton = showsWidgetHistoryBackButton
         self.showsMailInboxBackButton = showsMailInboxBackButton
         self.onExpand = onExpand; self.onClose = onClose
     }
@@ -246,7 +249,9 @@ struct AccessibleWebBrowserView: View {
         .persistentSystemOverlays(embedded ? .automatic : .hidden)
         .ignoresSafeArea(.container, edges: browser.showingShorts ? .all : embedded ? [] : .bottom)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if !embedded && !browser.showingShorts && (browser.newsArticle || browser.easyYouTube || isBrowserHome) {
+            let widgetHistory = showsWidgetHistoryBackButton && browser.easyYouTube &&
+                URL(string: browser.currentAddress)?.path == "/feed/history"
+            if widgetHistory || (!embedded && !browser.showingShorts && (browser.newsArticle || browser.easyYouTube || isBrowserHome)) {
                 VisionCraftBackButton(tint: chromeAccent) {
                     if browser.newsArticle || browser.easyYouTube {
                         browser.handleBack(onExhausted: close)
@@ -273,6 +278,18 @@ struct AccessibleWebBrowserView: View {
             if listening { stopVoiceSearch() }
         }
         .onChange(of: browser.exitRequested) { _, requested in if requested { close() } }
+        .alert(Text(AppLocalization.string("유튜브 계정")), isPresented: $browser.youtubeAccountRequested) {
+            Button(AppLocalization.string("최근 본 영상")) { browser.navigate(EasyYouTubePage.home + "feed/history") }
+            Button(AppLocalization.string("구독한 채널")) { browser.navigate(EasyYouTubePage.home + "feed/channels") }
+            Button(AppLocalization.string("로그아웃"), role: .destructive) { confirmingYouTubeLogout = true }
+            Button(AppLocalization.string("취소"), role: .cancel) {}
+        }
+        .alert(Text(AppLocalization.string("로그아웃 확인")), isPresented: $confirmingYouTubeLogout) {
+            Button(AppLocalization.string("로그아웃"), role: .destructive) { Task { await browser.signOutYouTube() } }
+            Button(AppLocalization.string("취소"), role: .cancel) {}
+        } message: {
+            Text(AppLocalization.string("로그아웃하면 리보에 연결된 Gmail도 함께 로그아웃돼요."))
+        }
         .onChange(of: browser.voiceSearchRequested) { _, requested in
             if requested { browser.voiceSearchRequested = false; listen() }
         }
@@ -343,10 +360,7 @@ struct EasyYouTubeCheckingAccountView: View {
     var body: some View {
         let ink = AccessibleWebTheme.colors.text
         VStack(spacing: 24) {
-            ProgressView()
-                .controlSize(.large)
-                .tint(ink)
-                .accessibilityHidden(true)
+            MediaStartIndicator(kind: .film)
             Text(AppLocalization.string(EasyYouTubePage.checkingAccountTitle))
                 .visionCraftAndroidText(28, weight: .semibold, relativeTo: .title)
                 .foregroundStyle(ink)

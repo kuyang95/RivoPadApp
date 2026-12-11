@@ -44,7 +44,6 @@ struct RatioLauncherView: View {
     @ScaledMetric(relativeTo: .body) private var tallTitleSize: CGFloat = 32
     @State private var voiceSubmissionPending = false
     @AppStorage("ratio.home.favorites.v1") private var favoritesRaw = "magnifier,live,chat,books"
-    @AppStorage("home.launcher.list.widgets.v1") private var categoryWidgetsRaw = ""
     @AppStorage(AppLauncherMode.storageKey) private var launcherModeRaw = AppLauncherMode.standard.rawValue
     @AppStorage("ratio.home.apps.v1") private var appsData = Data()
     @StateObject private var browserWidgetSession = RatioBrowserWidgetSession()
@@ -74,13 +73,8 @@ struct RatioLauncherView: View {
     @State private var targetWidgetID: String?
     @State private var editorSelection: RatioEditorSelection?
     @State private var fullEditorFromHome = false
-    @State private var settingsFromEditor = false
-    @State private var categoryWidget: RatioMediaKind?
-    @State private var categoryPageDrag: CGFloat = 0
-    @State private var categoryPageWidth: CGFloat = 1
-    @State private var categoryDragSampleTime: TimeInterval = 0
-    @State private var categoryRawDrag: CGFloat = 0
-    @State private var categoryDragVelocity: CGFloat = 0
+    @State private var settingsReturnPage = "home"
+    @State private var showsLauncherThemePicker = false
     @State private var launcherHeight: CGFloat = 0
     @State private var widgetPage = 0
     @State private var widgetPageCount = 1
@@ -124,13 +118,16 @@ struct RatioLauncherView: View {
     private var homeInk: Color {
         page == "home" ? homeExperience.readableHomeText(nil, light: lightHome && widgetWallpaperDark == nil) : RatioStyle.text
     }
+    private var isSettingsPage: Bool {
+        ["app_settings", "settings", "settings_design", "settings_links"].contains(page)
+    }
+
     private var launcherBackground: Color {
-        if categoryStyle { return VisionCraftHomeUI.background }
+        if categoryStyle || isSettingsPage { return VisionCraftHomeUI.background }
         return switch page {
         case "home": widgetWallpaperDark == nil
             ? (lightHome ? homeExperience.lightBackground : homeExperience.darkHomeBackground)
             : homeExperience.background
-        case "settings": VisionCraftHomeUI.background
         default: RatioStyle.background
         }
     }
@@ -141,15 +138,7 @@ struct RatioLauncherView: View {
     private var apps: [RatioAppLink] { appCatalog.read(appsData)?.apps ?? [] }
     private func appLink(id: String) -> RatioAppLink? { appCatalog.read(appsData)?.byID[id] }
     private var favorites: [String] { favoritesRaw.split(separator: ",").map(String.init) }
-    private var categoryWidgets: [RatioMediaKind] {
-        var seen: Set<RatioMediaKind> = []
-        let ordered = categoryWidgetsRaw.split(separator: ",").compactMap { RatioMediaKind(rawValue: String($0)) }
-        return ordered.filter { seen.insert($0).inserted }
-    }
-    private var categoryWidgetIndex: Int {
-        categoryWidget.flatMap { categoryWidgets.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
-    }
-    private var hasNewsWidget: Bool { widgets.contains(where: \.isNews) || categoryWidgets.contains(.news) }
+    private var hasNewsWidget: Bool { !categoryStyle && widgets.contains(where: \.isNews) }
     private var entries: [RatioEntry] {
         [
             RatioEntry(id: "magnifier", name: "확대 보기", icon: "plus.magnifyingglass", route: .magnifier),
@@ -167,7 +156,7 @@ struct RatioLauncherView: View {
             RatioEntry(id: "ai-web", name: "AI", icon: "rectangle.on.rectangle", route: .aiWeb),
             RatioEntry(id: "mail", name: RatioHomeItem.mailName, icon: "envelope", route: .easyMail),
             RatioEntry(id: "youtube", name: RatioHomeItem.youTubeName, icon: "play.rectangle", route: .easyYouTube),
-            RatioEntry(id: "app-settings", name: "앱 설정", icon: "gearshape", route: .allSettings),
+            RatioEntry(id: "app-settings", name: "설정", icon: "gearshape"),
             RatioEntry(id: "standard-home", name: "기존 홈", icon: "house", route: .standardHome)
         ] + apps.map { RatioEntry(id: $0.id, name: $0.name, icon: "app", address: $0.address) }
     }
@@ -219,74 +208,85 @@ struct RatioLauncherView: View {
         ZStack {
             launcherBackground.ignoresSafeArea()
                 .contentShape(Rectangle())
-                .gesture(LongPressGesture().onEnded { _ in editAllWidgets() },
+                .gesture(LongPressGesture().onEnded { _ in openSettings() },
                     including: page == "home" && !searchMode && !categoryStyle ? .gesture : .none)
             if let dark = widgetWallpaperDark {
                 RatioWidgetWallpaper(dark: dark)
             } else if page == "home" && !categoryStyle {
                 RatioWidgetWallpaper(dark: !lightHome, home: true)
             }
-            VStack(alignment: .leading, spacing: 12) {
-                if page != "home" {
-                    HStack {
-                        icon("chevron.left", "뒤로") { goBack() }
-                        Text(pageTitle)
-                            .font(.title2).accessibilityAddTraits(.isHeader)
-                        if page == "category_widgets" {
-                            Spacer(minLength: 0)
-                            VisionCraftIconButton(systemImage: "gearshape", label: "런처 설정") { navigate("settings") }
+            if page == "app_settings" {
+                HomeAllSettingsView(onBack: goBack, onLauncherSettings: { navigate("settings") })
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    if isSettingsPage {
+                        VisionCraftScreenTitleRow(title: pageTitle, onBack: goBack)
+                    } else if page != "home" {
+                        HStack {
+                            icon("chevron.left", "뒤로") { goBack() }
+                            Text(AppLocalization.string(pageTitle))
+                                .font(.title2).accessibilityAddTraits(.isHeader)
+                            if page == "apps" {
+                                Spacer(minLength: 0)
+                                VisionCraftIconButton(systemImage: "gearshape", label: "설정", action: openSettings)
+                            }
                         }
                     }
-                }
-                if page == "home" && searchMode { searchBar }
-                if !status.isEmpty {
-                    Text(status).font(.body).accessibilityAddTraits(.updatesFrequently)
-                }
-                if page == "home" && !searchMode {
-                    if categoryStyle { categoryPagedHome } else { pagedHome }
-                } else if page == "news" {
-                    RatioNewsWidget(active: !showsBrowser, onArticle: { openBrowser($0, newsArticle: true) })
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        switch page {
-                        case "widget_add": widgetAddCatalog
-                        case "widget_apps": widgetAppShortcuts
-                        case "widget_target": widgetTargetPicker
-                        case "apps": catalog
-                        case "settings": settings
-                        case "category_widgets": categoryWidgetPicker
-                        case "edit": editor
-                        default:
-                            if busy && localAI.isLoading {
-                                LocalModelPreparationView(phase: localAI.modelPreparationPhase,
-                                    model: localAI.modelBeingPrepared, failure: nil,
-                                    onRetry: { cancelOperation(); submit() }, onDefer: { cancelOperation() })
-                            } else { home }
+                    if page == "home" && searchMode { searchBar }
+                    if !status.isEmpty {
+                        Text(status).font(.body).accessibilityAddTraits(.updatesFrequently)
+                    }
+                    if page == "home" && !searchMode {
+                        if categoryStyle { categoryHome } else { pagedHome }
+                    } else if page == "news" {
+                        RatioNewsWidget(active: !showsBrowser, onArticle: { openBrowser($0, newsArticle: true) })
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 12) {
+                                switch page {
+                                case "widget_add": widgetAddCatalog
+                                case "widget_apps": widgetAppShortcuts
+                                case "widget_target": widgetTargetPicker
+                                case "apps": catalog
+                                case "settings": settings
+                                case "settings_design": designSettings
+                                case "settings_links": appLinkSettings
+                                case "edit": editor
+                                default:
+                                    if busy && localAI.isLoading {
+                                        LocalModelPreparationView(phase: localAI.modelPreparationPhase,
+                                            model: localAI.modelBeingPrepared, failure: nil,
+                                            onRetry: { cancelOperation(); submit() }, onDefer: { cancelOperation() })
+                                    } else { home }
+                                }
+                            }.frame(maxWidth: .infinity, alignment: .leading)
                         }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                }
-                }
-                if page == "home" && !categoryStyle && widgetWallpaperDark == nil {
-                    homeDock
-                }
-            }.padding(.horizontal, page == "home" && !searchMode ? 0 : 24)
-                .padding(.vertical, page == "home" && !searchMode ? 0 : 12)
-                .padding(.top, page == "home" && !searchMode && !categoryStyle ? 24 : 0)
-                .id(page)
-                .transition(reduceMotion ? .opacity : .asymmetric(
-                    insertion: .offset(y: page == "apps" ? 56 : 20).combined(with: .scale(scale: 0.97)).combined(with: .opacity),
-                    removal: .opacity))
+                    }
+                    if page == "home" && !categoryStyle && widgetWallpaperDark == nil {
+                        homeDock
+                    }
+                }.padding(.horizontal, page == "home" && !searchMode ? 0 : 24)
+                    .padding(.vertical, page == "home" && !searchMode ? 0 : 12)
+                    .padding(.top, page == "home" && !searchMode && !categoryStyle ? 24 : 0)
+                    .id(page)
+                    .transition(reduceMotion ? .opacity : .asymmetric(
+                        insertion: .offset(y: page == "apps" ? 56 : 20).combined(with: .scale(scale: 0.97)).combined(with: .opacity),
+                        removal: .opacity))
+            }
+        }
+        .accessibilityHidden(showsLauncherThemePicker)
+        .overlay {
+            if showsLauncherThemePicker { launcherThemePicker }
         }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { launcherHeight = $0 }
         .launcherHomeSwipe(height: launcherHeight, enabled: page == "home" && !searchMode && !categoryStyle,
                            onCatalog: { navigate("apps") })
         .ignoresSafeArea(.keyboard, edges: page == "home" && !searchMode ? .bottom : [])
-        .foregroundStyle(page == "settings" || categoryStyle ? VisionCraftHomeUI.text : homeInk)
-        .tint(page == "settings" || categoryStyle ? VisionCraftHomeUI.text : RatioStyle.accent)
+        .foregroundStyle(isSettingsPage || categoryStyle ? VisionCraftHomeUI.text : homeInk)
+        .tint(isSettingsPage || categoryStyle ? VisionCraftHomeUI.text : RatioStyle.accent)
         // Keep the dark launcher controls local so the tiles can read the app's color scheme.
-        .environment(\.colorScheme, page == "settings" || categoryStyle ? appColorScheme : .dark)
+        .environment(\.colorScheme, isSettingsPage || categoryStyle ? appColorScheme : .dark)
         .buttonStyle(.plain)
         .toolbar(.hidden, for: .navigationBar)
         .visionCraftHandlesBackNavigation()
@@ -294,8 +294,7 @@ struct RatioLauncherView: View {
         .accessibilityAction(.escape) { goBack() }
         .sheet(item: $editorSelection) { selection in widgetOptions(selection) }
         .onChange(of: router.launcherHomeRequestID) { _, _ in
-            editorSelection = nil; editingWidget = nil; targetWidgetID = nil; widgetPage = 0; addedWidgetID = nil; showsBrowser = false; settingsFromEditor = false
-            categoryWidget = nil; categoryPageDrag = 0
+            editorSelection = nil; editingWidget = nil; targetWidgetID = nil; widgetPage = 0; addedWidgetID = nil; showsBrowser = false; settingsReturnPage = "home"
             browserWidgetSession.pause(); youTubeWidgetSession.pause(); mailWidgetSession.pause(); navigate("home")
         }
         .onAppear {
@@ -443,7 +442,7 @@ struct RatioLauncherView: View {
     private func editAllWidgets() { editingWidget = nil; fullEditorFromHome = true; navigate("edit") }
     private var emptyHomeSpace: some View {
         Color.clear.contentShape(Rectangle())
-            .onLongPressGesture { editAllWidgets() }
+            .onLongPressGesture(perform: openSettings)
             .accessibilityHidden(true)
     }
 
@@ -501,7 +500,7 @@ struct RatioLauncherView: View {
                 let current = requested ?? (reflow ? anchor.flatMap { id in pageIDs.firstIndex(where: { $0.contains(id) }) } : nil) ?? min(widgetPage, pages.count - 1)
                 VStack(spacing: 0) {
                     if widgets.isEmpty {
-                        action("위젯 추가") { editingWidget = nil; navigate("edit") }
+                        action("위젯 추가") { editAllWidgets() }
                             .frame(maxHeight: .infinity, alignment: .top)
                     } else {
                         let webPage = pages[current].flatMap({ rows[$0] }).contains(where: { $0.isBrowser || $0.isYouTube || ($0.isMail && ((mailWidgetSession.browser?.mailInbox != true && mailWidgetSession.browser?.mailStart != true && mailWidgetSession.browser?.mailLoginHidesWeb != true) || mailWidgetSession.browser?.mailEntryEditing == true)) })
@@ -605,12 +604,14 @@ struct RatioLauncherView: View {
         max(0, gridWidth - 36) / 4 * CGFloat(widget.columns) + 12 * CGFloat(widget.columns - 1)
     }
 
-    private var pageTitle: LocalizedStringKey {
+    private var pageTitle: String {
         switch page {
         case "apps": "전체 앱·기능"
         case "news": "뉴스"
         case "edit": "위젯 편집"
-        case "widget_add", "category_widgets": "위젯 추가"
+        case "widget_add": "위젯 추가"
+        case "settings_design": "홈 디자인"
+        case "settings_links": "앱 링크"
         case "widget_apps": "앱 바로가기"
         case "widget_target": "실행할 앱·기능"
         default: "런처 설정"
@@ -645,153 +646,9 @@ struct RatioLauncherView: View {
         ]
     }
 
-    private var categoryWidgetNavigation: CategoryWidgetNavigation? {
-        guard !categoryWidgets.isEmpty else { return nil }
-        return categoryNavigation(for: 0)
-    }
-
-    private func categoryNavigation(for index: Int) -> CategoryWidgetNavigation {
-        CategoryWidgetNavigation(index: index, count: categoryWidgets.count,
-            onTurn: turnCategoryWidget, onCatalog: { navigate("apps") },
-            onEdit: { navigate("category_widgets") },
-            onDrag: dragCategoryPage, onDragEnd: finishCategoryPageDrag)
-    }
-
-    private var categoryPagedHome: some View {
-        GeometryReader { geometry in
-            let selected = categoryWidgetIndex
-            ZStack(alignment: .topLeading) {
-                categoryHome
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .clipped()
-                    .offset(x: -CGFloat(selected) * geometry.size.width + categoryPageDrag)
-                    .allowsHitTesting(selected == 0)
-                    .accessibilityHidden(selected != 0)
-                ForEach(categoryWidgets, id: \.self) { kind in
-                    let index = (categoryWidgets.firstIndex(of: kind) ?? 0) + 1
-                    RatioMediaWidgetScreen(kind: kind,
-                        widgetNavigation: categoryNavigation(for: index),
-                        active: index == selected, preview: abs(index - selected) <= 1)
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipped()
-                        .offset(x: CGFloat(index - selected) * geometry.size.width + categoryPageDrag)
-                        .allowsHitTesting(index == selected)
-                        .accessibilityHidden(index != selected)
-                }
-            }
-            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
-            .clipped()
-            .onAppear { categoryPageWidth = max(1, geometry.size.width) }
-            .onChange(of: geometry.size) { _, value in
-                categoryPageWidth = max(1, value.width)
-                categoryPageDrag = 0
-            }
-            .onChange(of: categoryWidgets) { _, kinds in
-                categoryPageDrag = 0
-                if let current = categoryWidget, !kinds.contains(current) { categoryWidget = nil }
-            }
-        }
-    }
-
-    private func dragCategoryPage(_ distance: CGFloat) {
-        let now = ProcessInfo.processInfo.systemUptime
-        let elapsed = now - categoryDragSampleTime
-        if categoryDragSampleTime > 0, elapsed > 0 {
-            let velocity = (distance - categoryRawDrag) / elapsed
-            categoryDragVelocity = velocity * 0.7 + categoryDragVelocity * 0.3
-        }
-        categoryDragSampleTime = now
-        categoryRawDrag = distance
-        let index = categoryWidgetIndex
-        let edge = (index == 0 && distance > 0) || (index == categoryWidgets.count && distance < 0)
-        categoryPageDrag = edge ? distance * 0.25 : distance
-    }
-
-    private func finishCategoryPageDrag(_ cancelled: Bool) {
-        let recent = ProcessInfo.processInfo.systemUptime - categoryDragSampleTime < 0.12
-        let velocity = recent ? categoryDragVelocity : 0
-        let direction: Int
-        if cancelled {
-            direction = 0
-        } else if abs(velocity) >= 650, abs(categoryRawDrag) >= 24 {
-            direction = velocity < 0 ? 1 : -1
-        } else if abs(categoryRawDrag) >= max(64, categoryPageWidth * 0.15) {
-            direction = categoryRawDrag < 0 ? 1 : -1
-        } else {
-            direction = 0
-        }
-        turnCategoryWidget(direction)
-    }
-
-    private func turnCategoryWidget(_ direction: Int) {
-        let list = categoryWidgets
-        let newIndex = min(list.count, max(0, categoryWidgetIndex + direction))
-        categoryDragSampleTime = 0
-        categoryRawDrag = 0
-        categoryDragVelocity = 0
-        withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 1)) {
-            categoryWidget = newIndex == 0 ? nil : list[newIndex - 1]
-            categoryPageDrag = 0
-        }
-    }
-
-    private var categoryWidgetPicker: some View {
-        let ordered = categoryWidgets + RatioMediaKind.allCases.filter { !categoryWidgets.contains($0) }
-        return VStack(alignment: .leading, spacing: 8) {
-            ForEach(ordered, id: \.self) { kind in
-                VStack(alignment: .leading, spacing: 8) {
-                    Toggle(AppLocalization.string(kind.title), isOn: Binding(
-                        get: { categoryWidgets.contains(kind) },
-                        set: { enabled in
-                            let current = categoryWidgets
-                            if enabled, !current.contains(kind) {
-                                categoryWidgetsRaw = (current + [kind]).map(\.rawValue).joined(separator: ",")
-                                categoryWidget = kind
-                            } else if !enabled {
-                                categoryWidgetsRaw = current.filter { $0 != kind }.map(\.rawValue).joined(separator: ",")
-                                if categoryWidget == kind { categoryWidget = nil }
-                            }
-                        }
-                    ))
-                    .visionCraftAndroidText(22)
-                    .frame(minHeight: 64)
-                    if let index = categoryWidgets.firstIndex(of: kind) {
-                        HStack(spacing: 8) {
-                            action("위로", fullWidth: true) { moveCategoryWidget(kind, -1) }
-                                .lineLimit(1)
-                                .disabled(index == 0)
-                                .accessibilityLabel(Text(AppLocalization.string(kind.title) + " " + AppLocalization.string("위로")))
-                            action("아래로", fullWidth: true) { moveCategoryWidget(kind, 1) }
-                                .lineLimit(1)
-                                .disabled(index == categoryWidgets.count - 1)
-                                .accessibilityLabel(Text(AppLocalization.string(kind.title) + " " + AppLocalization.string("아래로")))
-                        }
-                        .padding(.bottom, 12)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .visionCraftHomeSurface()
-                if kind != ordered.last {
-                    Rectangle().fill(VisionCraftHomeUI.outline.opacity(0.35))
-                        .frame(height: 1)
-                        .padding(.horizontal, 16)
-                        .accessibilityHidden(true)
-                }
-            }
-        }
-    }
-
-    private func moveCategoryWidget(_ kind: RatioMediaKind, _ offset: Int) {
-        var ordered = categoryWidgets
-        guard let index = ordered.firstIndex(of: kind), ordered.indices.contains(index + offset) else { return }
-        ordered.swapAt(index, index + offset)
-        categoryWidgetsRaw = ordered.map(\.rawValue).joined(separator: ",")
-    }
-
     private var categoryHome: some View {
         HomeView(launcher: LauncherHomeOptions(
-            widgetNavigation: categoryWidgetNavigation,
-            addWidgets: { navigate("category_widgets") },
+            openSettings: openSettings,
             openAllApps: { navigate("apps") }
         ))
     }
@@ -819,35 +676,57 @@ struct RatioLauncherView: View {
     }
 
     private var settings: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            VisionCraftSettingsGroup(title: "홈 디자인") {
-                VisionCraftHomeActionList(items: AppLauncherMode.allCases.map { mode in
-                    VisionCraftActionItem(id: mode.rawValue, icon: "house", title: mode.title,
-                        description: "", badge: launcherModeRaw == mode.rawValue ? "현재" : nil) {
-                        if launcherModeRaw != mode.rawValue { launcherModeRaw = mode.rawValue }
+        VisionCraftSettingsGroup(title: "홈 구성") {
+            VStack(spacing: 0) {
+                if !categoryStyle {
+                    VisionCraftSettingsNavigationRow(title: "위젯 편집", icon: "square.grid.2x2") {
+                        if settingsReturnPage == "edit" { settingsReturnPage = "home" }
+                        fullEditorFromHome = false
+                        editingWidget = nil
+                        navigate("edit")
                     }
-                }, showsIcons: false)
+                }
+                VisionCraftSettingsNavigationRow(title: "홈 디자인", icon: "paintpalette") { navigate("settings_design") }
+                VisionCraftSettingsNavigationRow(title: "앱 링크", icon: "link") { navigate("settings_links") }
             }
-            if categoryStyle {
-                VisionCraftSettingsGroup(title: "전체 앱·기능") {
-                    VisionCraftSettingSwitchTile(label: "아이콘 표시", hint: "기능 이름과 함께 아이콘 표시", isOn: $showIcons)
+        }
+        .padding(.bottom, 24)
+    }
+
+    private var launcherThemePicker: some View {
+        VisionCraftSelectionDialog(
+            title: "런처 변경",
+            options: AppLauncherMode.allCases.map { VisionCraftSelectionOption(id: $0.rawValue, title: $0.title) },
+            selectedID: launcherModeRaw,
+            onSelect: { option in
+                showsLauncherThemePicker = false
+                if launcherModeRaw != option.id { launcherModeRaw = option.id }
+            },
+            onDismiss: { showsLauncherThemePicker = false },
+            markSelected: true
+        )
+    }
+
+    private var designSettings: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            VisionCraftSettingsGroup {
+                VisionCraftSettingValueTile(label: "런처 변경",
+                    value: AppLocalization.string((AppLauncherMode(rawValue: launcherModeRaw) ?? .standard).title)) {
+                    showsLauncherThemePicker = true
                 }
-            } else {
-                VisionCraftSettingsGroup(title: "위젯 편집") {
-                    VStack(spacing: 12) {
-                        settingsAction("위젯 편집") {
-                            if settingsFromEditor { returnToEditor() }
-                            else { editingWidget = nil; navigate("edit") }
-                        }
-                        VisionCraftSettingSwitchTile(label: "시계·날짜 위젯", hint: "홈에 시간과 날짜 표시", isOn: $showClock)
-                        VisionCraftSettingSwitchTile(label: RatioHomeItem.week.name, hint: String(localized: "오늘이 포함된 한 주 표시"),
-                            isOn: Binding(get: { widgets.contains(where: \.isWeek) }, set: { enabled in
-                                let otherWidgets = widgets.filter { !$0.isWeek }
-                                saveWidgets(enabled ? [.week] + otherWidgets : otherWidgets)
-                            }))
-                        VisionCraftSettingSwitchTile(label: "아이콘 표시", hint: "기능 이름과 함께 아이콘 표시", isOn: $showIcons)
-                    }
+            }
+            VisionCraftSettingsGroup(title: "홈 표시") {
+                if !categoryStyle {
+                    VisionCraftSettingSwitchTile(label: "시계·날짜 위젯", hint: "홈에 시간과 날짜 표시", isOn: $showClock)
+                    VisionCraftSettingSwitchTile(label: RatioHomeItem.week.name, hint: String(localized: "오늘이 포함된 한 주 표시"),
+                        isOn: Binding(get: { widgets.contains(where: \.isWeek) }, set: { enabled in
+                            let otherWidgets = widgets.filter { !$0.isWeek }
+                            saveWidgets(enabled ? [.week] + otherWidgets : otherWidgets)
+                        }))
                 }
+                VisionCraftSettingSwitchTile(label: "아이콘 표시", hint: "기능 이름과 함께 아이콘 표시", isOn: $showIcons)
+            }
+            if !categoryStyle {
                 VisionCraftSettingsGroup(title: "텍스트 바로가기 글자 크기") {
                     VStack(alignment: .leading, spacing: 16) {
                         Text("홈의 모든 텍스트 바로가기에 함께 적용됩니다.")
@@ -863,34 +742,37 @@ struct RatioLauncherView: View {
                         .frame(minHeight: 56)
                 }
             }
-            VisionCraftSettingsGroup(title: "앱 링크") {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("iPad에서는 설치 앱 전체 목록을 가져올 수 없습니다. 앱에서 제공하는 열기 링크를 등록해 주세요.")
-                        .visionCraftAndroidText(16).foregroundStyle(VisionCraftHomeUI.secondaryText)
-                    TextField("앱 이름", text: $appName)
-                        .padding(16).background(VisionCraftHomeUI.surface, in: RoundedRectangle(cornerRadius: 14))
-                        .accessibilityLabel("앱 이름")
-                    TextField("앱 링크 또는 웹 주소", text: $appAddress)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .padding(16).background(VisionCraftHomeUI.surface, in: RoundedRectangle(cornerRadius: 14))
-                        .accessibilityLabel("앱 링크 또는 웹 주소")
-                    PhotosPicker(selection: $appIconSelection, matching: .images) {
-                        Label(appIconData == nil ? "앱 아이콘 선택" : "앱 아이콘 변경", systemImage: "photo")
-                            .frame(maxWidth: .infinity)
-                    }.buttonStyle(VisionCraftAndroidButtonStyle())
-                    settingsAction("앱 링크 추가") { addApp() }
-                    ForEach(apps) { app in
-                        HStack {
-                            Text(app.name).visionCraftAndroidText(18)
-                            Spacer()
-                            icon("trash", "\(app.name) 삭제") {
-                                let remainingWidgets = widgets.filter { $0.id != app.id }
-                                if !categoryStyle || !widgetsData.isEmpty || !oldWidgetsData.isEmpty { saveWidgets(remainingWidgets) }
-                                saveApps(apps.filter { $0.id != app.id })
-                                favoritesRaw = favorites.filter { $0 != app.id }.joined(separator: ",")
-                            }
-                        }.frame(minHeight: 56)
-                    }
+        }.foregroundStyle(VisionCraftHomeUI.text).padding(.bottom, 24)
+    }
+
+    private var appLinkSettings: some View {
+        VisionCraftSettingsGroup {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("iPad에서는 설치 앱 전체 목록을 가져올 수 없습니다. 앱에서 제공하는 열기 링크를 등록해 주세요.")
+                    .visionCraftAndroidText(16).foregroundStyle(VisionCraftHomeUI.secondaryText)
+                TextField("앱 이름", text: $appName)
+                    .padding(16).background(VisionCraftHomeUI.surface, in: RoundedRectangle(cornerRadius: 14))
+                    .accessibilityLabel("앱 이름")
+                TextField("앱 링크 또는 웹 주소", text: $appAddress)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .padding(16).background(VisionCraftHomeUI.surface, in: RoundedRectangle(cornerRadius: 14))
+                    .accessibilityLabel("앱 링크 또는 웹 주소")
+                PhotosPicker(selection: $appIconSelection, matching: .images) {
+                    Label(appIconData == nil ? "앱 아이콘 선택" : "앱 아이콘 변경", systemImage: "photo")
+                        .frame(maxWidth: .infinity)
+                }.buttonStyle(VisionCraftAndroidButtonStyle())
+                settingsAction("앱 링크 추가") { addApp() }
+                ForEach(apps) { app in
+                    HStack {
+                        Text(app.name).visionCraftAndroidText(18)
+                        Spacer()
+                        icon("trash", "\(app.name) 삭제") {
+                            let remainingWidgets = widgets.filter { $0.id != app.id }
+                            if !categoryStyle || !widgetsData.isEmpty || !oldWidgetsData.isEmpty { saveWidgets(remainingWidgets) }
+                            saveApps(apps.filter { $0.id != app.id })
+                            favoritesRaw = favorites.filter { $0 != app.id }.joined(separator: ",")
+                        }
+                    }.frame(minHeight: 56)
                 }
             }
         }.foregroundStyle(VisionCraftHomeUI.text).padding(.bottom, 24)
@@ -907,12 +789,12 @@ struct RatioLauncherView: View {
                 .visionCraftAndroidText(18).foregroundStyle(RatioStyle.text.opacity(0.8))
             if editingWidget == nil { action("위젯 추가", fullWidth: true) { navigate("widget_add") } }
             if fullEditorFromHome || editingWidget != nil {
-                action(String(localized: "런처 설정"), fullWidth: true) { navigate("settings") }
+                action(String(localized: "설정"), fullWidth: true, perform: openSettings)
             }
             ForEach(widgets.filter { editingWidget == nil || $0.id == editingWidget }) { widget in
                 widgetEditorCard(widget)
             }
-            action("완료", fullWidth: true) { navigate("home") }
+            action("완료", fullWidth: true, perform: goBack)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { editorWidth = $0 }
     }
@@ -1193,7 +1075,7 @@ struct RatioLauncherView: View {
         } else if widget.isYouTube || widget.isMail {
             if let height {
                 RatioBrowserWidgetView(session: widget.isMail ? mailWidgetSession : youTubeWidgetSession, active: active, preview: preview,
-                    onClose: { addedWidgetID = nil; widgetPage = 0 },
+                    onClose: { addedWidgetID = nil; widgetPage = 0 }, showsWidgetHistoryBackButton: widget.isYouTube,
                     onPageTurn: turnHomePage,
                     onPageDrag: dragHome, onPageDragEnd: finishHomeDrag)
                     .environment(\.colorScheme, widget.isMail ? appColorScheme : .dark)
@@ -1450,7 +1332,7 @@ struct RatioLauncherView: View {
     @ViewBuilder private var homePageActions: some View {
         if widgetPage > 0 { Button("이전 홈 페이지") { turnHomePage(-1) } }
         if widgetPage < widgetPageCount - 1 { Button("다음 홈 페이지") { turnHomePage(1) } }
-        Button("위젯 편집") { editAllWidgets() }
+        Button("설정", action: openSettings)
     }
     private var homeDock: some View {
         let showShortcuts = !searchMode
@@ -1539,23 +1421,27 @@ struct RatioLauncherView: View {
                 .background(selected ? ink : surface, in: RoundedRectangle(cornerRadius: 12))
         }.accessibilityAddTraits(selected ? [.isSelected] : [])
     }
+    private func openSettings() {
+        settingsReturnPage = page == "edit" || page == "apps" ? page : "home"
+        navigate("app_settings")
+    }
     private func navigate(_ target: String) {
-        if target == "settings" { settingsFromEditor = page == "edit" || page == "category_widgets" }
-        if !settingsFromEditor && !["edit", "widget_add", "widget_apps", "widget_target"].contains(target) { fullEditorFromHome = false }
+        showsLauncherThemePicker = false
+        if target == "home" || target == "apps" { settingsReturnPage = "home" }
+        if settingsReturnPage != "edit" && !["edit", "widget_add", "widget_apps", "widget_target"].contains(target) { fullEditorFromHome = false }
         if target == "widget_add" { widgetAddTab = 0 }
         cancelOperation(); searchFocused = false; query = ""; status = ""; searchMode = false
         withAnimation(reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.36, dampingFraction: 0.92)) { page = target }
         if target == "apps" { featuresSelected = false }
     }
-    private func returnToEditor() {
-        settingsFromEditor = false
-        navigate(categoryStyle ? "category_widgets" : "edit")
-    }
     private func goBack() {
+        if showsLauncherThemePicker {
+            showsLauncherThemePicker = false
+            return
+        }
         addedWidgetID = nil
         if page == "home" {
             if searchMode || !query.isEmpty { query = ""; searchMode = false; searchFocused = false }
-            else if categoryStyle && categoryWidgetIndex > 0 { categoryWidget = nil }
             else if let id = visibleWebWidgetID {
                 let widget = widgets.first(where: { $0.id == id })
                 let browser = widget?.isMail == true ? mailWidgetSession.browser : widget?.isYouTube == true ? youTubeWidgetSession.browser : browserWidgetSession.browser
@@ -1566,8 +1452,13 @@ struct RatioLauncherView: View {
         else if page == "widget_target" { targetWidgetID = nil; navigate("edit") }
         else if page == "widget_apps" { navigate("widget_add") }
         else if page == "widget_add" { navigate("edit") }
-        else if page == "category_widgets" { navigate("home") }
-        else if page == "settings" && settingsFromEditor { returnToEditor() }
+        else if page == "settings_design" || page == "settings_links" { navigate("settings") }
+        else if page == "settings" { navigate("app_settings") }
+        else if page == "app_settings" {
+            let destination = settingsReturnPage
+            settingsReturnPage = "home"
+            navigate(destination)
+        }
         else { navigate(page == "edit" && editingWidget == nil && !fullEditorFromHome ? "settings" : "home") }
     }
     private func open(_ entry: RatioEntry) {
@@ -1576,6 +1467,8 @@ struct RatioLauncherView: View {
             UIApplication.shared.open(url) { success in
                 if !success { Task { @MainActor in status = "앱을 열 수 없습니다. 링크와 설치 여부를 확인해 주세요." } }
             }
+        } else if entry.id == "app-settings" {
+            openSettings()
         } else if categoryStyle, let media = RatioMediaKind(rawValue: entry.id == "books" ? "daisy" : entry.id) {
             router.route = .mediaWidget(media)
         } else if let route = entry.route { router.route = route }

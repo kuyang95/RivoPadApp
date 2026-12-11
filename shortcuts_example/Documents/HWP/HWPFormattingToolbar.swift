@@ -3,10 +3,11 @@ import SwiftUI
 import UIKit
 
 enum HWPRibbonTab: String, CaseIterable, Identifiable {
-    case character, paragraph, insert, page, find, table, object
+    case ai, character, paragraph, insert, page, find, table, object
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .ai: "AI 편집"
         case .character: "글자"
         case .paragraph: "문단"
         case .insert: "삽입"
@@ -18,47 +19,41 @@ enum HWPRibbonTab: String, CaseIterable, Identifiable {
     }
 }
 
-struct HWPRibbonTabBar: View {
+struct HWPRibbonTabBar<PageIndicator: View>: View {
     let tabs: [HWPRibbonTab]
     let selected: HWPRibbonTab
-    @Binding var isCollapsed: Bool
+    let isCollapsed: Bool
     let onSelect: (HWPRibbonTab) -> Void
+    @ViewBuilder let pageIndicator: () -> PageIndicator
 
     var body: some View {
-        HStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        ForEach(tabs) { tab in
-                            Button { onSelect(tab) } label: {
-                                Text(AppLocalization.string(tab.title))
-                                    .font(.subheadline.weight(selected == tab ? .semibold : .regular))
-                                    .foregroundStyle(selected == tab ? Color.accentColor : .primary)
-                                    .padding(.horizontal, 16)
-                                    .frame(minHeight: 48)
-                                    .background(selected == tab ? Color.accentColor.opacity(0.12) : .clear,
-                                        in: RoundedRectangle(cornerRadius: 8))
-                            }
-                            .id(tab)
-                            .accessibilityIdentifier("hwp-ribbon-\(tab.rawValue)")
-                            .accessibilityAddTraits(selected == tab ? .isSelected : [])
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(tabs) { tab in
+                        Button { onSelect(tab) } label: {
+                            Text(AppLocalization.string(tab.title))
+                                .font(.subheadline.weight(selected == tab ? .semibold : .regular))
+                                .foregroundStyle(selected == tab ? Color.accentColor : .primary)
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 48)
+                                .background(selected == tab ? Color.accentColor.opacity(0.12) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 8))
                         }
+                        .id(tab)
+                        .accessibilityIdentifier("hwp-ribbon-\(tab.rawValue)")
+                        .accessibilityAddTraits(selected == tab ? .isSelected : [])
+                        .accessibilityHint(selected == tab ? Text(isCollapsed ? "도구 펼치기" : "도구 접기") : Text(""))
+                        if tab == .find { pageIndicator() }
                     }
-                    .padding(.horizontal, 8)
                 }
-                .onChange(of: selected) { _, tab in proxy.scrollTo(tab, anchor: .trailing) }
+                .padding(.horizontal, 8)
             }
-            Button { isCollapsed.toggle() } label: {
-                Image(systemName: isCollapsed ? "chevron.down" : "chevron.up")
-                    .frame(width: 48, height: 48)
-            }
-            .accessibilityLabel(isCollapsed ? "도구 펼치기" : "도구 접기")
-            .accessibilityIdentifier("hwp-ribbon-collapse")
+            .onChange(of: selected) { _, tab in proxy.scrollTo(tab, anchor: .trailing) }
         }
         .frame(height: 48)
         .buttonStyle(.plain)
         .background(VisionCraftUI.surface)
-        .overlay(alignment: .bottom) { Divider() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("문서 도구 탭")
     }

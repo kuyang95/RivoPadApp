@@ -2008,60 +2008,45 @@ final class LegacyDocumentAttachmentTests:
         )
 
         for fixtureURL in fixtureURLs {
+            let model = HWPDocumentViewModel(fileURL: fixtureURL)
             let window = UIWindow(windowScene: scene)
             window.frame = scene.screen.bounds
             window.rootViewController = UIHostingController(
                 rootView: NavigationStack {
-                    HWPDocumentView(fileURL: fixtureURL)
+                    HWPDocumentView(viewModel: model)
                 }
             )
             window.makeKeyAndVisible()
             defer { window.isHidden = true }
 
-            var segmentedControl: UISegmentedControl?
-            for _ in 0..<80 where segmentedControl == nil {
-                try await Task.sleep(for: .milliseconds(50))
-                window.layoutIfNeeded()
-                segmentedControl = firstSubview(
-                    of: UISegmentedControl.self,
-                    in: window
-                )
+            func button(_ title: String) async throws -> NSObject {
+                for _ in 0..<100 {
+                    window.layoutIfNeeded()
+                    if let button = window.hostedAccessibilityElements().first(where: {
+                        $0.accessibilityTraits.contains(.button) &&
+                        [title, AppLocalization.string(title), NSLocalizedString(title, comment: "")].contains($0.accessibilityLabel ?? "")
+                    }) { return button }
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                throw NSError(domain: "HWPViewerTests", code: 1,
+                              userInfo: [NSLocalizedDescriptionKey: "\(fixtureURL.lastPathComponent): \(title)"])
             }
-            let picker = try XCTUnwrap(
-                segmentedControl,
-                "\(fixtureURL.lastPathComponent) 보기 방식 선택기가 나타나지 않음"
-            )
-            XCTAssertEqual(picker.numberOfSegments, 2)
-
-            picker.selectedSegmentIndex = 1
-            picker.sendActions(for: .valueChanged)
-            try await Task.sleep(for: .milliseconds(150))
-            attachViewerScreenshot(
-                window,
-                name: "\(fixtureURL.deletingPathExtension().lastPathComponent)-actual-original.png"
-            )
-
-            picker.selectedSegmentIndex = 0
-            picker.sendActions(for: .valueChanged)
+            for _ in 0..<200 where model.isLoading || model.blocks.isEmpty {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            XCTAssertFalse(model.blocks.isEmpty)
+            attachViewerScreenshot(window, name: "\(fixtureURL.deletingPathExtension().lastPathComponent)-actual-original.png")
+            let more = try await button("더보기")
+            XCTAssertTrue(more.accessibilityActivate())
+            let simple = try await button("간편 보기")
+            XCTAssertTrue(simple.accessibilityActivate())
+            _ = try await button("찾기·바꾸기")
             try await Task.sleep(for: .milliseconds(150))
             attachViewerScreenshot(
                 window,
                 name: "\(fixtureURL.deletingPathExtension().lastPathComponent)-actual-accessible.png"
             )
         }
-    }
-
-    private func firstSubview<T: UIView>(
-        of type: T.Type,
-        in view: UIView
-    ) -> T? {
-        if let match = view as? T { return match }
-        for subview in view.subviews {
-            if let match = firstSubview(of: type, in: subview) {
-                return match
-            }
-        }
-        return nil
     }
 
     private func olePresentationDiagnostics(_ sourceData: Data) -> String {

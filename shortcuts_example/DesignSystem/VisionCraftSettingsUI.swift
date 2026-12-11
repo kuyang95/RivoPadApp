@@ -35,6 +35,36 @@ struct VisionCraftSettingsGroup<Content: View>: View {
     }
 }
 
+struct VisionCraftSettingsNavigationRow: View {
+    let title: String
+    let icon: String
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 16) {
+                Image(systemName: icon)
+                    .font(.system(size: 24))
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+                Text(AppLocalization.string(title))
+                    .visionCraftAndroidText(20, weight: .semibold, relativeTo: .headline)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                VisionCraftChevron()
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(VisionCraftHomeUI.text)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 12)
+            .frame(minHeight: 72)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(VisionCraftHomePressStyle())
+    }
+}
+
 /// Android `ResponsiveSettingsGrid`: 넓은 화면·보통 글자 크기에서는 두 열, 아니면 한 열.
 /// 홀수 개일 때 마지막 한 칸은 전폭을 쓴다.
 struct VisionCraftSettingsGrid<Content: View>: View {

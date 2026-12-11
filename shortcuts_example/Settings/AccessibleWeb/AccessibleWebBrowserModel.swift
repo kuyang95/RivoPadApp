@@ -154,6 +154,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         guard localHomeVisible, youtubeContentActive, Self.isYouTubeFeedURL(webView.url, matching: homePayloadPath) else { return }
         switch action {
         case "close": exitRequested = true
+        case "account": youtubeAccountRequested = true
         case "voice": voiceSearchRequested = true
         case "search": performVoiceSearch(String(value.prefix(200)))
         case "play", "home", "subscriptions", "shorts", "refresh", "more":
@@ -254,6 +255,14 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         if saved { applyAppearance() }
         return saved
     }
+    @Published var youtubeAccountRequested = false
+
+    func signOutYouTube() async {
+        guard easyYouTube, !googleSessionClosed else { return }
+        await MailWebLogout.shared.signOut(store: EasyYouTubePage.storeIdentifier)
+        if !googleSessionClosed { _ = reloadYouTubeAfterLogout() }
+    }
+
     @Published var voiceSearchRequested = false
     @Published var errorMessage: String?
 
@@ -327,9 +336,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         }
     }
     private var mailSettings: String {
-        let language = AppLanguage.current().localizationCode ?? "ko"
-        let supported = ["ko", "en", "ja"].contains(language) ? language : "ko"
-        return "window.__rivoMailView?.set({palette:'\(palette.rawValue)',enabled:\(mailEnhanced),language:'\(supported)'});window.__rivoNaverMailLogin?.set(\(mailEnhanced));window.__rivoMailSecurity?.set(\(mailEnhanced));" +
+        return "window.__rivoNaverMailLogin?.set(\(mailEnhanced));window.__rivoMailSecurity?.set(\(mailEnhanced));" +
             "window.__rivoOfficialMailForm?.setEnhanced(\(mailEnhanced));window.__rivoMailAppearance?.set(\(mailEnhanced));"
     }
     private var mailBootstrap: String {
@@ -339,7 +346,6 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
             .replacingOccurrences(of: "__RIVO_MAIL_ACTION_FILL__", with: AccessibleWebTheme.hex(theme.searchFill(colorKey: "lemon")))
             .replacingOccurrences(of: "__RIVO_MAIL_ACTION_INK__", with: AccessibleWebTheme.hex(theme.ink))
         return AccessibleWebTheme.script + signIn + "\n" + reader
-            + "\n" + ServiceViewScripts.presentation + "\n" + ServiceViewScripts.mail
             + "\nif(window.__rivoMailHost){" + AccessibleWebAppearance.source + "\n}\n" + mailSettings + "\nwindow.__rivoMediaInstalled=true;"
     }
     var mailSignIn: Bool {
@@ -462,6 +468,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     @Published private(set) var pendingMailURL: String?
     private var wantedMailFolder: MailInboxKey?
     private var preparedMailFolder: (key: MailInboxKey, page: WKWebView, url: URL)?
+    private var mailReadinessGeneration = -1
     private var mailRouteGeneration = 0
 
     private static func isNaverMailURL(_ url: URL) -> Bool {
@@ -505,8 +512,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         }
         resetMailReaderActions()
         mailRouteGeneration += 1
-        let generation = mailRouteGeneration
-        pendingMailURL = nil
+        pendingMailURL = folder == nil ? nil : target
         let warm = preparedMailFolder.flatMap { candidate in
             folder.map { MailInboxKey(account: account, folder: $0) } == candidate.key &&
                 candidate.page.url == candidate.url && account.provider.id == "naver" &&
@@ -557,30 +563,6 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         }
         if compose && provider.id == "naver" {
             navigate("https://mail.naver.com/v2/new")
-        } else if let target, let warm {
-            pendingMailURL = target
-            let script = """
-                if (location.href !== folderURL) return false;
-                const link = Array.from(document.querySelectorAll('.mail_list .mail_item .mail_title_link[href]'))
-                    .find(a => a.origin === location.origin && a.href === target);
-                if (!link) return false;
-                link.click(); return true;
-                """
-            let finish: @MainActor @Sendable () -> Void = { [weak self] in
-                guard let self, self.mailRouteGeneration == generation, self.pendingMailURL == target else { return }
-                self.pendingMailURL = nil
-                if Self.matchesNaverMessage(target, self.webView.url) {
-                    self.updatePage(in: self.webView)
-                } else {
-                    self.discardMailFolder()
-                    self.navigate(target)
-                }
-            }
-            warm.page.callAsyncJavaScript(script, arguments: ["folderURL": warm.url.absoluteString, "target": target],
-                                          in: nil, in: .page) { result in
-                if (try? result.get()) as? Bool != true || Self.matchesNaverMessage(target, warm.page.url) { finish() }
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: finish)
         } else if let target {
             navigate(target)
         } else if provider.id == "gmail", !address.isEmpty {
@@ -1256,14 +1238,47 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         syncState()
     }
 
+    private static func matchesMailTarget(_ target: String, _ url: URL?) -> Bool {
+        url?.absoluteString == target || matchesNaverMessage(target, url)
+    }
+
+    private func prepareMailReader(in view: WKWebView) {
+        guard view === webView else { return }
+        if let target = pendingMailURL, mailReadinessGeneration != mailRouteGeneration,
+           Self.matchesMailTarget(target, webView.url) {
+            mailReadinessGeneration = mailRouteGeneration
+            updatePage(in: webView)
+            awaitMailReader(in: webView, target: target, generation: mailRouteGeneration)
+        }
+    }
+
+    private func awaitMailReader(in view: WKWebView, target: String, generation: Int) {
+        func current() -> Bool {
+            generation == mailRouteGeneration && pendingMailURL == target && webView === view
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+            if current() { self.pendingMailURL = nil }
+        }
+        func check() {
+            guard current() else { return }
+            view.callAsyncJavaScript("""
+                if (!window.__rivoMailAppearance?.readerReady(target)) return false;
+                await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                return window.__rivoMailAppearance?.readerReady(target) === true;
+                """,
+                                     arguments: ["target": target], in: nil, in: .page) { result in
+                guard current() else { return }
+                if (try? result.get()) as? Bool == true { self.pendingMailURL = nil }
+                else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.048) { check() } }
+            }
+        }
+        check()
+    }
+
     private func syncState() {
         if localHomeVisible && (webView !== windows.first || !Self.isYouTubeFeedURL(webView.url, matching: homePayloadPath)) { localHomeVisible = false }
         let address = webView.url?.absoluteString ?? (usesBrowserPreparation && windows.count == 1
             ? currentAddress : easyYouTube ? EasyYouTubePage.home : "https://www.google.com")
-        if let pendingMailURL, Self.matchesNaverMessage(pendingMailURL, webView.url) {
-            self.pendingMailURL = nil
-            updatePage(in: webView)
-        }
         if currentAddress != address {
             currentAddress = address
             if usesBrowserPreparation { applyZoom(to: webView); updatePage(in: webView) }
@@ -1329,6 +1344,13 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
             decisionHandler(.cancel)
             return
         }
+        if url.absoluteString == "rivo-easy-youtube://account" {
+            if easyYouTube, youtubeContentActive, navigationAction.sourceFrame.isMainFrame,
+               navigationAction.targetFrame?.isMainFrame == true, webView === self.webView,
+               voiceSearchAllowed(webView.url?.absoluteString ?? "") { youtubeAccountRequested = true }
+            decisionHandler(.cancel)
+            return
+        }
         if easyYouTube, navigationAction.targetFrame?.isMainFrame != false, url.absoluteString == EasyYouTubePage.closeURL {
             exitRequested = true
             decisionHandler(.cancel)
@@ -1377,6 +1399,9 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if webView === self.webView, let target = pendingMailURL, let url = webView.url,
+           AccessibleWebAddress.isWebURL(url), !Self.matchesMailTarget(target, url) { pendingMailURL = nil }
+        prepareMailReader(in: webView)
         if easyYouTube && webView.url?.host == "accounts.google.com" { clearHomeSurface(); parkedFeedValid = false }
         if easyYouTube && webView === self.webView { youtubePlaybackLoading = isYouTubePlaybackURL(webView.url) }
         if newsArticle && webView === self.webView { newsAwaitingDocument = false }
@@ -1384,6 +1409,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        prepareMailReader(in: webView)
         if !easyYouTube && (!easyMail || !mailStart) { updatePage(in: webView) }
         if easyMail && !mailStart {
             if !mailAuthenticating, let script = mailProvider?.hintScript(address: mailAddressHint, url: webView.url), !script.isEmpty {
@@ -1483,6 +1509,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         guard view === webView, (error as NSError).code != NSURLErrorCancelled else { return }
         youtubePlaybackLoading = false
         newsAwaitingDocument = false
+        pendingMailURL = nil
         if mailAuthenticating { mailLogin.fail(); return }
         errorMessage = "페이지를 열지 못했습니다. \(error.localizedDescription)"
     }
@@ -1490,7 +1517,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         if webView === windows.first { clearHomeSurface() }
         if feedPlayer != nil && webView === windows.first { parkedFeedValid = false }
-        if webView === self.webView { youtubePlaybackLoading = false }
+        if webView === self.webView { pendingMailURL = nil; youtubePlaybackLoading = false }
         if webView === self.webView && mailAuthenticating { mailLogin.fail(); return }
         if webView === self.webView { errorMessage = "웹페이지 실행이 중단되었습니다. 새로고침해 주세요." }
     }

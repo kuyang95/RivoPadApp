@@ -99,17 +99,18 @@ enum GoogleSignInPage {
     html[data-rivo-google-verification] footer {color:${loginTheme.text}!important;}
     html[data-rivo-google-verification] footer :is(a,button,select) {color:${loginTheme.text}!important;background:${loginTheme.surface}!important;}
 html[data-rivo-google-verification] footer,
+html[data-rivo-google-verification] #headingSubtext[data-rivo-repeat-title],
 html[data-rivo-google-verification] [data-rivo-verification-secondary] {display:none!important;}
 html[data-rivo-google-verification] main {gap:14px!important;padding:16px!important;}
 html[data-rivo-google-verification] main > .zIgDIc {display:flex!important;flex-direction:column!important;gap:8px!important;}
 html[data-rivo-google-verification] .zIgDIc :is(.ObDc3,#headingText,#headingSubtext,.SOeSgb) {margin:0!important;padding:0!important;}
 html[data-rivo-google-verification] .zIgDIc .a19L2 {width:28px!important;height:28px!important;}
-html[data-rivo-google-verification] #headingText {font-size:26px!important;line-height:1.25!important;}
-html[data-rivo-google-verification] #headingSubtext {font-size:14px!important;line-height:1.4!important;}
-html[data-rivo-google-verification] .Ahygpe {min-height:36px!important;font-size:16px!important;padding:2px 8px!important;}
+html[data-rivo-google-verification] #headingText {font-size:32px!important;line-height:1.25!important;}
+html[data-rivo-google-verification] #headingSubtext {font-size:20px!important;line-height:1.4!important;}
+html[data-rivo-google-verification] .Ahygpe {min-height:48px!important;font-size:18px!important;padding:2px 8px!important;}
 html[data-rivo-google-verification] .Ahygpe svg {width:24px!important;height:24px!important;}
 html[data-rivo-google-verification] .Ahygpe .IxcUte {line-height:1.5!important;}
-html[data-rivo-google-verification] main .UXFQgc {font-size:16px!important;line-height:1.45!important;}
+html[data-rivo-google-verification] main .UXFQgc {font-size:20px!important;line-height:1.45!important;}
 html[data-rivo-google-verification] main :is(.S1zJGd,.FO2vFd,.O1Slxf,.yTaH4c,.Em2Ord,.vYeFie,.dMNVAe) {margin:0!important;padding:0!important;min-height:0!important;}
 html[data-rivo-google-verification] .dMNVAe > .dMNVAe {margin-top:8px!important;}
 html[data-rivo-google-verification] .x9zgF {font-size:20px!important;line-height:1.35!important;margin:0 0 8px!important;}
@@ -118,7 +119,7 @@ html[data-rivo-google-verification] main > .JYXaTc {display:flex!important;flex-
 html[data-rivo-google-verification] main :is(.S1zJGd,.XjS9D,.FO2vFd,.TNTaPb),
 html[data-rivo-google-verification] .JYXaTc [data-is-touch-wrapper] {width:100%!important;}
 html[data-rivo-google-verification] .JYXaTc [data-is-touch-wrapper] {display:block!important;height:auto!important;min-height:0!important;}
-html[data-rivo-google-verification] main :is(button,[role="button"]):not(.Ahygpe) {min-height:44px!important;padding:8px 12px!important;font-size:16px!important;line-height:1.4!important;margin:0!important;}
+html[data-rivo-google-verification] main :is(button,[role="button"]):not(.Ahygpe) {min-height:56px!important;height:auto!important;white-space:normal!important;overflow-wrap:anywhere!important;padding:10px 12px!important;font-size:20px!important;line-height:1.4!important;margin:0!important;}
 html[data-rivo-google-verification] .JYXaTc button {width:100%!important;}
 html[data-rivo-google-verification="dp"] .UFQPDd {display:none!important;}
 html[data-rivo-google-verification] body {padding:12px!important;}
@@ -313,6 +314,14 @@ html[data-rivo-google-verification] main > .JYXaTc .XjS9D > div {width:100%!impo
     if (verification) document.documentElement.setAttribute('data-rivo-google-verification', location.pathname.split('/').filter(Boolean).at(-1));
     else document.documentElement.removeAttribute('data-rivo-google-verification');
     if (verification) {
+      const title = document.querySelector('main #headingText');
+      const subtitle = document.querySelector('main #headingSubtext');
+      if (subtitle) {
+        const plainText = node => node.textContent.trim().replace(/\s+/g, ' ');
+        const duplicate = subtitle.childElementCount === 0 && !subtitle.hasAttribute('aria-live') &&
+          !subtitle.hasAttribute('role') && plainText(subtitle) === plainText(title);
+        subtitle.toggleAttribute('data-rivo-repeat-title', duplicate);
+      }
       for (const button of document.querySelectorAll('main button')) {
         if (/^(Google 메시지 자세히 알아보기|Learn more about Google prompts|Google からのメッセージの詳細)$/i.test(button.textContent.trim())) {
           button.setAttribute('data-rivo-verification-secondary', '');
@@ -360,7 +369,7 @@ html[data-rivo-google-verification] main > .JYXaTc .XjS9D > div {width:100%!impo
       const timeout = setTimeout(finish, 10000);
       document.addEventListener('DOMContentLoaded', finish, {once:true});
     }
-    new MutationObserver(schedule).observe(document.documentElement, {subtree:true,childList:true,attributes:true,attributeFilter:['hidden','aria-hidden','aria-busy','type','class','style']});
+    new MutationObserver(schedule).observe(document.documentElement, {subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','aria-hidden','aria-busy','type','class','style']});
     window.addEventListener('popstate', schedule);
     window.addEventListener('hashchange', schedule);
     window.addEventListener('resize', schedule);

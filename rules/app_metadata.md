@@ -1,6 +1,6 @@
 # 앱 메타데이터 / 빌드 정보
 
-점검일: 2026-11-23 · 기준 코드: `b4aa7cf7`+작업 트리 (App Attest entitlement 범위) · 이전 점검일: 2026-10-23 · 기준 코드: `c5865248`+작업 트리 (런처 웹 내부 탐색 URL 범위) · 런처 유틸리티 대조: 2026-10-22 `514e00f5`+작업 트리 · 현재 위치 날씨 대조: 2026-10-22 `f56b06f0`+작업 트리 · 브라우저 즐겨찾기 대조: 2026-10-22 `f56b06f0`+작업 트리 · 뉴스 2시간 백그라운드 캐시 대조: 2026-10-23 `2d5aae7e`+작업 트리 · 런처 릴리즈·미디어 탐색 대조: 2026-10-23 `329441fb`+작업 트리 · 라디오 193개 목록·재생 주소 대조: 2026-11-09 `a4f028e3`+작업 트리 · AI 마이크 권한 대조: 2026-11-23 `a4f028e3`+작업 트리
+점검일: 2026-12-08 · 기준 코드: `ec2025e5`+작업 트리 (빌드 번호) · 이전 점검일: 2026-11-23 · 기준 코드: `b4aa7cf7`+작업 트리 (App Attest entitlement 범위) · 이전 점검일: 2026-10-23 · 기준 코드: `c5865248`+작업 트리 (런처 웹 내부 탐색 URL 범위) · 런처 유틸리티 대조: 2026-10-22 `514e00f5`+작업 트리 · 현재 위치 날씨 대조: 2026-10-22 `f56b06f0`+작업 트리 · 브라우저 즐겨찾기 대조: 2026-10-22 `f56b06f0`+작업 트리 · 뉴스 2시간 백그라운드 캐시 대조: 2026-10-23 `2d5aae7e`+작업 트리 · 런처 릴리즈·미디어 탐색 대조: 2026-10-23 `329441fb`+작업 트리 · 라디오 193개 목록·재생 주소 대조: 2026-11-09 `a4f028e3`+작업 트리 · AI 마이크 권한 대조: 2026-11-23 `a4f028e3`+작업 트리
 
 `shortcuts_example.xcodeproj/project.pbxproj`, `shortcuts-example-Info.plist`, `*.entitlements` 출처. 코드 안 봐도 한눈에 알 수 있는 정보만.
 
@@ -10,7 +10,7 @@
 |---|---|
 | 앱 번들 ID | `net.rivo.visioncraft` (`PRODUCT_BUNDLE_IDENTIFIER`) |
 | App Group | `group.net.rivo.visioncraft` (앱 + 3개 익스텐션 전부) |
-| `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` | `1.0` / `1` (전 타깃 동일) |
+| `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` | `1.0` / `2` (전 타깃 동일) |
 | `IPHONEOS_DEPLOYMENT_TARGET` | `26.2` (pbxproj + `Podfile` `platform :ios, '26.2'` + `post_install` 로 Pod 타깃에도 강제) |
 | `TARGETED_DEVICE_FAMILY` | 앱 `"1,2,7"` (iPhone/iPad/Vision), 익스텐션·테스트 `"1,2"` |
 | `SWIFT_VERSION` | `5.0` |

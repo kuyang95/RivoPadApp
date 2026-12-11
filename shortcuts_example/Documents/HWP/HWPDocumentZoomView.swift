@@ -80,9 +80,12 @@ final class HWPDocumentZoomController: UIViewController, UIScrollViewDelegate {
         let changed = previousBounds.size != view.bounds.size
         updating = true
         scrollView.frame = view.bounds
-        if changed, view.bounds.width > 0 {
+        if changed, !view.bounds.isEmpty {
             if fittingWidth { setScale(fitScale) }
-            if previousBounds.width > 0 {
+            if previousBounds.isEmpty {
+                // Fitting a portrait page to an iPad can zoom in around its center.
+                setOffset(.zero)
+            } else {
                 // Preserve the leading visible paper position when a keyboard
                 // changes height, and the center when the width changes.
                 let widthChanged = previousBounds.width != view.bounds.width
@@ -107,8 +110,12 @@ final class HWPDocumentZoomController: UIViewController, UIScrollViewDelegate {
         updating = true
         makeContent = content
         if documentSize != contentSize {
+            let widthChanged = documentSize.width != contentSize.width
             documentSize = contentSize
             resizeDocument()
+            if fittingWidth && widthChanged && scrollView.bounds.width > 0 {
+                setScale(fitScale)
+            }
         }
         pendingScroll = scrollRequest
         pendingZoom = zoomRequest
@@ -146,7 +153,7 @@ final class HWPDocumentZoomController: UIViewController, UIScrollViewDelegate {
     }
 
     private var fitScale: CGFloat {
-        min(1, max(scrollView.minimumZoomScale, scrollView.bounds.width / max(1, documentSize.width)))
+        min(scrollView.maximumZoomScale, max(scrollView.minimumZoomScale, scrollView.bounds.width / max(1, documentSize.width)))
     }
 
     private var visibleRect: CGRect {
@@ -170,7 +177,7 @@ final class HWPDocumentZoomController: UIViewController, UIScrollViewDelegate {
             let scale = scrollView.zoomScale
             setOffset(CGPoint(
                 x: request.rect.midX * scale - scrollView.bounds.width / 2,
-                y: request.alignsPageTop ? max(0, request.rect.minY - 20) * scale
+                y: request.alignsPageTop ? request.rect.minY * scale
                     : request.rect.midY * scale - scrollView.bounds.height / 2))
         }
     }

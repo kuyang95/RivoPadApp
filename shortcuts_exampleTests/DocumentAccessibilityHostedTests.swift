@@ -130,7 +130,7 @@ final class DocumentAccessibilityHostedTests: XCTestCase {
         // Editing: red delete controls come in before the rows. Their VoiceOver label comes from UIKit's
         // accessibility runtime, which a test process does not load, so that control is checked by hand.
         try await settle(800)
-        let editingRow = try await element(in: window) { ($0.accessibilityLabel ?? "").hasPrefix("b.hwpx, ") }
+        let editingRow = try await element(in: window) { ($0.accessibilityLabel ?? "").components(separatedBy: ", ").contains("b.hwpx") && self.names($0).contains { self.matches($0, "최근 목록에서 제거") } }
         // VoiceOver keeps the swipe's 최근 목록에서 제거 on the row while editing; it removes the entry as
         // the red delete control's onDelete does (both call `removeRecentDocuments`).
         XCTAssertTrue(names(editingRow).contains { matches($0, "최근 목록에서 제거") }, "\(names(editingRow))")
@@ -142,7 +142,7 @@ final class DocumentAccessibilityHostedTests: XCTestCase {
             "only the recent entry goes; the file stays")
 
         // Deleting the last one ends 편집 by itself and the button goes.
-        _ = try await element(in: window) { ($0.accessibilityLabel ?? "").hasPrefix("a.xlsx, ") }
+        _ = try await element(in: window) { ($0.accessibilityLabel ?? "").components(separatedBy: ", ").contains("a.xlsx") }
         await model.removeRecentDocuments(model.recentDocuments)
         try await waitUntil {
             (try? self.allElements(in: window).contains { self.isButton($0, "완료") || self.isButton($0, "최근 목록 편집") }) == false
@@ -212,15 +212,10 @@ final class DocumentAccessibilityHostedTests: XCTestCase {
 
         // 원본 has no header magnifying glass (its find is the ribbon's 찾기 tab); 간편 has it.
         try await settle()
-        if let simple = try? await element(in: window, timeout: 0.5, { self.matches($0.accessibilityLabel ?? "", "간편") }) {
-            XCTAssertTrue(simple.accessibilityActivate())
-        } else {
-            let picker = try XCTUnwrap(first(UISegmentedControl.self, in: window), viewTree(window))
-            let titles = (0..<picker.numberOfSegments).map { picker.titleForSegment(at: $0) ?? "" }
-            let index = try XCTUnwrap(titles.firstIndex { self.matches($0, "간편") }, titles.description)
-            picker.selectedSegmentIndex = index
-            picker.sendActions(for: .valueChanged)
-        }
+        let more = try await element(in: window) { self.isButton($0, "더보기") }
+        XCTAssertTrue(more.accessibilityActivate())
+        let simple = try await element(in: window) { self.isButton($0, "간편 보기") }
+        XCTAssertTrue(simple.accessibilityActivate())
         var toggle = try await element(in: window) { $0.identifier == "hwp-search-toggle" }
         XCTAssertTrue(matches(toggle.accessibilityLabel ?? "", "찾기·바꾸기"), toggle.accessibilityLabel ?? "")
         XCTAssertTrue(toggle.accessibilityTraits.contains(.button))
@@ -544,35 +539,7 @@ final class DocumentAccessibilityHostedTests: XCTestCase {
     }
 
     private func allElements(in window: UIWindow) throws -> [NSObject] {
-        var found: [NSObject] = []
-        var visited = Set<ObjectIdentifier>()
-        collect(window, depth: 0, into: &found, visited: &visited)
-        return found
-    }
-
-    /// What VoiceOver reaches: an accessibility element is a leaf (its implementation subviews are not read),
-    /// and a container's own elements (accessibilityElements or the indexed container methods) replace its
-    /// subviews.
-    private func collect(_ object: NSObject, depth: Int, into found: inout [NSObject],
-                         visited: inout Set<ObjectIdentifier>) {
-        guard depth < 120, visited.insert(ObjectIdentifier(object)).inserted else { return }
-        if let view = object as? UIView, view.isHidden || view.alpha < 0.01 { return }
-        if object.accessibilityElementsHidden { return }
-        if object.isAccessibilityElement {
-            found.append(object)
-            return
-        }
-        var children: [NSObject] = []
-        if let list = object.accessibilityElements {
-            children = list.compactMap { $0 as? NSObject }
-        } else if case let count = object.accessibilityElementCount(), count != NSNotFound, count > 0 {
-            for index in 0..<min(count, 50_000) {
-                if let child = object.accessibilityElement(at: index) as? NSObject { children.append(child) }
-            }
-        } else if let view = object as? UIView {
-            children = view.subviews
-        }
-        for child in children { collect(child, depth: depth + 1, into: &found, visited: &visited) }
+        window.hostedAccessibilityElements()
     }
 
     private func dump(_ window: UIWindow) -> String {
@@ -761,5 +728,40 @@ private extension NSObject {
     var identifier: String {
         responds(to: NSSelectorFromString("accessibilityIdentifier"))
             ? (value(forKey: "accessibilityIdentifier") as? String ?? "") : ""
+    }
+}
+
+@MainActor
+extension UIWindow {
+    func hostedAccessibilityElements() -> [NSObject] {
+        var found: [NSObject] = []
+        var visited = Set<ObjectIdentifier>()
+        collect(self, depth: 0, into: &found, visited: &visited)
+        return found
+    }
+
+    /// What VoiceOver reaches: an accessibility element is a leaf (its implementation subviews are not read),
+    /// and a container's own elements (accessibilityElements or the indexed container methods) replace its
+    /// subviews.
+    private func collect(_ object: NSObject, depth: Int, into found: inout [NSObject],
+                         visited: inout Set<ObjectIdentifier>) {
+        guard depth < 120, visited.insert(ObjectIdentifier(object)).inserted else { return }
+        if let view = object as? UIView, view.isHidden || view.alpha < 0.01 { return }
+        if object.accessibilityElementsHidden { return }
+        if object.isAccessibilityElement {
+            found.append(object)
+            return
+        }
+        var children: [NSObject] = []
+        if let list = object.accessibilityElements {
+            children = list.compactMap { $0 as? NSObject }
+        } else if case let count = object.accessibilityElementCount(), count != NSNotFound, count > 0 {
+            for index in 0..<min(count, 50_000) {
+                if let child = object.accessibilityElement(at: index) as? NSObject { children.append(child) }
+            }
+        } else if let view = object as? UIView {
+            children = view.subviews
+        }
+        for child in children { collect(child, depth: depth + 1, into: &found, visited: &visited) }
     }
 }

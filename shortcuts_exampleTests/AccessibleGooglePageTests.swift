@@ -10,7 +10,7 @@ final class AccessibleGooglePageTests: XCTestCase {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.userContentController.addUserScript(WKUserScript(
-            source: AccessibleGooglePage.bootstrap(enabled: true), injectionTime: .atDocumentStart,
+            source: AccessibleGooglePage.source + "\n" + AccessibleGooglePage.settings(enabled: true, appearanceEnabled: true, palette: .dark, favorites: "[]"), injectionTime: .atDocumentStart,
             forMainFrameOnly: false, in: .world(name: "GoogleSimpleTests")))
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 900, height: 700), configuration: configuration)
         web.loadHTMLString(html, baseURL: URL(string: url))
@@ -27,8 +27,17 @@ final class AccessibleGooglePageTests: XCTestCase {
     func testHomeShowsOnlySearchAndFavorites() async throws {
         let web = try await page(Self.home, url: "https://www.google.com/")
         try await wait(web, "document.documentElement.getAttribute('data-rivo-google-simple') === 'home'")
-        let valid = try await web.evaluateJavaScript("getComputedStyle(document.getElementById('chrome')).display === 'none' && document.querySelectorAll('#rivo-google-search nav a').length === 4 && document.querySelector('#rivo-google-search form').action === 'https://www.google.com/search'")
-        XCTAssertEqual(valid as? Bool, true)
+        let chrome = try await web.evaluateJavaScript("getComputedStyle(document.getElementById('chrome')).display")
+        XCTAssertEqual(chrome as? String, "none")
+        let favorites = try await web.evaluateJavaScript("Array.from(document.querySelectorAll('#rivo-google-search nav a:not(.favorite-add)'), a => a.hostname)")
+        let hosts = try XCTUnwrap(favorites as? [String])
+        XCTAssertEqual(hosts.count, 4)
+        XCTAssertEqual(Array(hosts.prefix(3)), ["m.naver.com", "m.daum.net", "m.youtube.com"])
+        XCTAssertTrue(["ko.wikipedia.org", "en.wikipedia.org", "ja.wikipedia.org"].contains(hosts.last ?? ""))
+        let add = try await web.evaluateJavaScript("document.querySelector('#rivo-google-search nav .favorite-add')?.getAttribute('href')")
+        XCTAssertEqual(add as? String, "rivo-browser://add-favorite")
+        let action = try await web.evaluateJavaScript("document.querySelector('#rivo-google-search form').action")
+        XCTAssertEqual(action as? String, "https://www.google.com/search")
     }
     func testResultsKeepLiveAIAndFiveSitesAndRestore() async throws {
         let web = try await page(Self.results, url: "https://www.google.com/search?q=hello")

@@ -6,7 +6,7 @@ import WebKit
 
 @MainActor
 final class EasyYouTubeTests: XCTestCase {
-    func testLauncherWebCanvasesAreTransparentAndYouTubeHeaderIsHidden() async throws {
+    func testLauncherPreservesSiteCanvasAndKeepsYouTubeTransparent() async throws {
         for easyYouTube in [false, true] {
             let browser = AccessibleWebBrowserModel(easyYouTube: easyYouTube, embedded: true)
             let web = browser.webView
@@ -20,13 +20,13 @@ final class EasyYouTubeTests: XCTestCase {
             for _ in 0..<120 {
                 let ready = try? await web.evaluateJavaScript(easyYouTube
                     ? "!!document.querySelector('[data-rivo-you-tube-home]')?.shadowRoot.querySelector('.card')"
-                    : "!!document.getElementById('rivo-launcher-canvas') && document.readyState==='complete'")
+                    : "document.body?.style.background==='white' && document.readyState==='complete'")
                 if ready as? Bool == true { break }
                 try await Task.sleep(for: .milliseconds(50))
             }
-            XCTAssertFalse(web.isOpaque)
+            XCTAssertEqual(web.isOpaque, !easyYouTube)
             let body = try await web.evaluateJavaScript("getComputedStyle(document.body).backgroundColor") as? String
-            XCTAssertEqual(body, "rgba(0, 0, 0, 0)")
+            XCTAssertEqual(body, easyYouTube ? "rgba(0, 0, 0, 0)" : "rgb(255, 255, 255)")
             if easyYouTube {
                 let underlying = try await web.evaluateJavaScript("getComputedStyle(document.body).visibility") as? String
                 XCTAssertEqual(underlying, "hidden", "The original YouTube page must not show through the transparent widget")
@@ -35,7 +35,7 @@ final class EasyYouTubeTests: XCTestCase {
                 """) as? Bool
                 XCTAssertEqual(surface, true)
                 let art = try await web.evaluateJavaScript("getComputedStyle(document.querySelector('[data-rivo-you-tube-home]').shadowRoot.querySelector('.sign-in-art')).display") as? String
-                XCTAssertNotEqual(art, "none", "The YouTube artwork remains visible while the widget canvas is transparent")
+                XCTAssertEqual(art, "none", "Login artwork is hidden once the signed-in feed is visible")
                 let playerLayer = try await web.evaluateJavaScript("""
                 (()=>{const home=document.querySelector('[data-rivo-you-tube-home]'),player=document.createElement('div');player.setAttribute('data-rivo-official-player','');document.documentElement.appendChild(player);const hidden=getComputedStyle(home).visibility==='hidden';player.remove();return hidden && getComputedStyle(home).visibility==='visible';})()
                 """) as? Bool
@@ -81,7 +81,7 @@ final class EasyYouTubeTests: XCTestCase {
         web.stopLoading()
         web.loadHTMLString(Self.feedHTML.replacingOccurrences(of: "rivoFillFeed(16)", with: "rivoFillFeed(0)"), baseURL: URL(string: EasyYouTubePage.home))
         try await waitForLogin(web, expression: """
-        (()=>{const r=document.querySelector('[data-rivo-you-tube-home]')?.shadowRoot;return r && !r.getElementById('sign-in-gate').hidden && r.getElementById('content').hidden && !r.querySelector('.skeleton-card') && r.getElementById('more').hidden;})()
+        (()=>{const r=document.querySelector('[data-rivo-you-tube-home]')?.shadowRoot;return r && !r.getElementById('sign-in-gate').hidden && r.getElementById('content').hidden && !r.getElementById('account-check').hidden && r.getElementById('sign-in-art').hidden && !r.querySelector('.skeleton-card') && r.getElementById('more').hidden;})()
         """)
         _ = try await web.evaluateJavaScript("window.rivoFillFeed(16);true")
         try await waitForLogin(web, expression: "document.querySelector('[data-rivo-you-tube-home]')?.shadowRoot.querySelectorAll('.card').length===16")

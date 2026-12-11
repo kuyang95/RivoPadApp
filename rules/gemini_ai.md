@@ -20,7 +20,7 @@ iPad 앱은 **로컬 우선**: 텍스트 채팅·문서 Q&A·번역·음성 명�
 
 `GeminiVisionService.userMessage`는 촬영·사진 검토·문서 스캔·VisionLink의 이미지 설명과 이미지 채팅·음성 질의에서 응답 지연, 서비스 요청 한도, 그 밖의 서비스 오류 세 문구를 사용한다. 앱 인증과 서버 연결 실패에는 그 밖의 서비스 오류 문구를 사용한다. 서비스 요청 한도와 기기 내 일일 토큰 한도는 따로 안내한다.
 
-iPad Debug의 한글 문서 편집 시험은 사용자가 선택한 경우에만 로그인된 ChatGPT 웹 채팅에서 직접 주고받는다. `HWPChatGPTRequest`는 기존 `WordAIAssistant.planRequestJSON`으로 요청을 구성한다. 큰 문서의 구역은 사용자가 선택한다. 공통 네이티브 GPT 채팅에서 초안을 보내고 답변의 수정안 검토를 누르거나 답변을 붙여넣으면 요청 ID와 `WordAICommandValidator`로 수정안을 검증한다. 적용 시 `HWPAISource.replacements`가 문서 버전을 확인하며 한 번에 되돌릴 수 있다. 이 경로는 Firebase를 호출하지 않는다.
+엑셀·한글 편집기에서 클라우드 처리가 필요한 문서 명령은 각각 ExcelAICommandService와 WordAICommandService를 통해 앱의 Firebase AI Logic으로 전송한다.
 
 ### 문서 AI의 원문 전달
 

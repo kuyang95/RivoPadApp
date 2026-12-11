@@ -153,6 +153,7 @@ final class ExcelAIChatViewModel: ObservableObject {
 
 @MainActor
 struct ExcelAIChatPanel: View {
+    var isPresented = true
     let isAvailable: Bool
     let isLargeWorkbook: Bool
     let snapshotProvider:
@@ -170,6 +171,11 @@ struct ExcelAIChatPanel: View {
     @FocusState private var isInputFocused: Bool
 
     var body: some View {
+        Group { if isPresented { panel } }
+            .onChange(of: chat.activeReferences) { _, references in onReferencesChanged(references) }
+    }
+
+    private var panel: some View {
         VStack(spacing: 0) {
             Divider().overlay(VisionCraftUI.outline)
             if hasConversation {
@@ -181,14 +187,13 @@ struct ExcelAIChatPanel: View {
             composer
         }
         .background(VisionCraftUI.surface)
-        .onChange(of: chat.activeReferences) { _, references in
-            onReferencesChanged(references)
-        }
         .onDisappear {
-            speechTask?.cancel()
-            speechTask = nil
+            if let speechTask {
+                speechTask.cancel()
+                self.speechTask = nil
+                stt.cancelRecording()
+            }
             stopResponsePlayback()
-            stt.cancelRecording()
         }
         .onChange(of: chat.messages.count) { _, _ in
             guard let latest = chat.spokenResponse,
@@ -401,6 +406,7 @@ struct ExcelAIChatPanel: View {
     }
 
     private func toggleVoiceInput() {
+        isInputFocused = false
         if stt.isRecording {
             stt.finishRecording()
             return

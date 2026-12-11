@@ -30,7 +30,7 @@ final class YouTubeHomeSurface: NSObject, WKNavigationDelegate {
         view.navigationDelegate = self
         view.loadHTMLString("""
             <meta name="viewport" content="width=device-width,initial-scale=1">
-            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https://*.ytimg.com data:; style-src 'unsafe-inline'">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https://*.ytimg.com https://yt3.ggpht.com https://*.googleusercontent.com data:; style-src 'unsafe-inline'">
             <body></body>
             """, baseURL: nil)
     }

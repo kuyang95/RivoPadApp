@@ -47,29 +47,21 @@ struct RatioWidgetWallpaper: View {
 @MainActor
 struct RatioMediaWidgetScreen: View {
     let kind: RatioMediaKind
-    let widgetNavigation: CategoryWidgetNavigation?
-    var active = true
-    var preview = false
-
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var appColorScheme
     @StateObject private var web: RatioBrowserWidgetSession
     @State private var article: String?
     @State private var listeningBackRequest = 0
 
-    init(kind: RatioMediaKind, widgetNavigation: CategoryWidgetNavigation? = nil,
-         active: Bool = true, preview: Bool = false) {
+    init(kind: RatioMediaKind) {
         self.kind = kind
-        self.widgetNavigation = widgetNavigation
-        self.active = active
-        self.preview = preview
         _web = StateObject(wrappedValue: RatioBrowserWidgetSession(easyYouTube: kind == .youTube, easyMail: kind == .mail))
     }
 
     var body: some View {
         ZStack {
             RatioExperience().background.ignoresSafeArea()
-            if active || preview { RatioWidgetWallpaper(dark: usesDarkWallpaper) }
+            RatioWidgetWallpaper(dark: usesDarkWallpaper)
             VStack(spacing: 0) {
                 if showsBackButton {
                     let style = RatioExperience()
@@ -79,20 +71,9 @@ struct RatioMediaWidgetScreen: View {
                 mediaContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .modifier(CategoryWidgetPageSwipe(navigation: widgetNavigation, enabled: usesNativePaging))
             .padding(.horizontal, 16)
             .padding(.top, 24)
         }
-        .overlay {
-            if let widgetNavigation {
-                HStack(spacing: 0) {
-                    pageSwipeGutter(widgetNavigation)
-                    Spacer(minLength: 0)
-                    pageSwipeGutter(widgetNavigation)
-                }
-            }
-        }
-        .modifier(CategoryWidgetPageActions(navigation: widgetNavigation))
         .environment(\.colorScheme, kind == .mail ? appColorScheme : .dark)
         .toolbar(.hidden, for: .navigationBar)
         .visionCraftHandlesBackNavigation()
@@ -108,7 +89,6 @@ struct RatioMediaWidgetScreen: View {
     }
 
     private var showsBackButton: Bool {
-        guard widgetNavigation == nil else { return false }
         switch kind {
         case .browser, .youTube, .news: return true
         case .mail: return web.browser == nil
@@ -116,43 +96,23 @@ struct RatioMediaWidgetScreen: View {
         }
     }
 
-    private var usesNativePaging: Bool {
-        if kind == .daisy || kind == .listening || kind == .news { return true }
-        guard kind == .mail, let browser = web.browser else { return false }
-        return (browser.mailInbox || browser.mailStart || browser.mailLoginHidesWeb)
-            && !browser.mailEntryEditing
-    }
-
-    private func pageSwipeGutter(_ navigation: CategoryWidgetNavigation) -> some View {
-        Color.clear
-            .frame(width: 16)
-            .contentShape(Rectangle())
-            .modifier(CategoryWidgetPageSwipe(navigation: navigation))
-            .onLongPressGesture(perform: navigation.onEdit)
-            .accessibilityHidden(true)
-    }
-
     @ViewBuilder private var mediaContent: some View {
         switch kind {
         case .daisy:
-            RatioDaisyWidgetView(active: active, showsLibraryBackButton: widgetNavigation == nil, onExit: close)
+            RatioDaisyWidgetView(active: true, showsLibraryBackButton: true, onExit: close)
         case .listening:
-            RatioListeningWidgetView(active: active, backRequest: listeningBackRequest,
-                                     showsPlayerBackButton: widgetNavigation == nil, onExit: close)
+            RatioListeningWidgetView(active: true, backRequest: listeningBackRequest,
+                                     showsPlayerBackButton: true, onExit: close)
         case .news:
-            RatioNewsWidget(active: active && article == nil) { article = $0 }
+            RatioNewsWidget(active: article == nil) { article = $0 }
         case .browser, .mail, .youTube:
-            RatioBrowserWidgetView(session: web, active: active, preview: preview, onClose: close,
-                                   showsMailInboxBackButton: widgetNavigation == nil,
-                                   onPageTurn: { widgetNavigation?.onTurn($0) },
-                                   onPageDrag: widgetNavigation?.onDrag,
-                                   onPageDragEnd: widgetNavigation?.onDragEnd)
+            RatioBrowserWidgetView(session: web, active: true, onClose: close,
+                                   showsMailInboxBackButton: true)
         }
     }
 
     private func close() {
-        if let widgetNavigation { widgetNavigation.onTurn(-widgetNavigation.index) }
-        else { dismiss() }
+        dismiss()
     }
 
     private func goBack() {

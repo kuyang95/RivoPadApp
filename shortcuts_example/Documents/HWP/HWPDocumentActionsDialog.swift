@@ -1,6 +1,7 @@
 import SwiftUI
 
 enum HWPDocumentAction {
+    case toggleViewMode
     case toggleAccessibleEditing
     case toggleAI
     case fonts
@@ -12,7 +13,8 @@ enum HWPDocumentAction {
 }
 
 struct HWPDocumentActionsDialog: View {
-    let showsEditingAction: Bool
+    let isSimpleView: Bool
+    let status: String
     let isEditing: Bool
     let showsAI: Bool
     let isEditableDocument: Bool
@@ -40,7 +42,17 @@ struct HWPDocumentActionsDialog: View {
 
     private var actions: some View {
         VStack(spacing: VisionCraftUI.actionRowSpacing) {
-            if showsEditingAction {
+            if !status.isEmpty {
+                Text(status)
+                    .font(.footnote)
+                    .foregroundStyle(VisionCraftUI.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            VisionCraftDialogOptionRow(title: isSimpleView ? "원본 보기" : "간편 보기",
+                                      systemImage: isSimpleView ? "doc" : "list.bullet") {
+                onAction(.toggleViewMode)
+            }
+            if isSimpleView {
                 VisionCraftDialogOptionRow(
                     title: isEditing ? "읽기 보기" : "편집",
                     systemImage: isEditing ? "doc.text" : "pencil",

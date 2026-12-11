@@ -1,77 +1,148 @@
 import SwiftUI
 import UIKit
 
-struct CategoryWidgetNavigation {
-    let index: Int
-    let count: Int
-    let onTurn: (Int) -> Void
-    let onCatalog: () -> Void
-    let onEdit: () -> Void
-    var onDrag: ((CGFloat) -> Void)? = nil
-    var onDragEnd: ((Bool) -> Void)? = nil
-
+private struct CategoryLauncherShortcutPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .overlay {
+                RoundedRectangle(cornerRadius: 7)
+                    .fill(VisionCraftHomeUI.launcherPosterText.opacity(configuration.isPressed ? 0.08 : 0))
+                    .allowsHitTesting(false)
+            }
+    }
 }
 
-struct CategoryWidgetPageActions: ViewModifier {
-    let navigation: CategoryWidgetNavigation?
+struct CategoryLauncherShortcuts: View {
+    let shortcuts: [VisionCraftActionItem]
+    let artworkName: (String) -> String?
+    let cellWidth: CGFloat
+    let rowHeight: CGFloat
+    let onSelected: (String) -> Void
+    let onSettings: () -> Void
+    let readingFocus: AccessibilityFocusState<String?>.Binding
+    @Environment(\.colorScheme) private var colorScheme
 
-    func body(content: Content) -> some View {
-        if let navigation {
-            content
-                .accessibilityValue(Text("\(navigation.count + 1)페이지 중 \(navigation.index + 1)페이지"))
-                .accessibilityScrollAction { edge in
-                    if edge == .trailing, navigation.index < navigation.count { navigation.onTurn(1) }
-                    else if edge == .leading, navigation.index > 0 { navigation.onTurn(-1) }
-                }
-                .accessibilityActions {
-                    if navigation.index > 0 { Button("이전 홈 페이지") { navigation.onTurn(-1) } }
-                    if navigation.index < navigation.count { Button("다음 홈 페이지") { navigation.onTurn(1) } }
-                    Button("위젯 추가", action: navigation.onEdit)
-                    Button("전체 앱·기능", action: navigation.onCatalog)
-                }
-        } else {
-            content
+    var body: some View {
+        let rule = Color(visionCraftHex: colorScheme == .dark ? 0x54685D : 0xAEB8A9)
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 0), GridItem(.flexible(), spacing: 0)], spacing: 0) {
+            ForEach(Array(shortcuts.enumerated()), id: \.element.id) { index, item in
+                CategoryLauncherShortcutButton(item: item, artName: artworkName(item.id),
+                    cellSize: CGSize(width: cellWidth, height: rowHeight), onSelected: onSelected,
+                    onSettings: onSettings, readingFocus: readingFocus)
+                    .overlay(alignment: .trailing) {
+                        if index.isMultiple(of: 2), index + 1 < shortcuts.count {
+                            rule.frame(width: 1).allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                    }
+                    .overlay(alignment: .bottom) {
+                        if index / 2 < (shortcuts.count - 1) / 2 {
+                            rule.frame(height: 1).allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                    }
+            }
         }
     }
 }
 
-struct CategoryWidgetPageSwipe: ViewModifier {
-    let navigation: CategoryWidgetNavigation?
-    var enabled = true
-    @State private var width: CGFloat = 0
-    @State private var axis = 0
-    @GestureState private var gestureActive = false
+private func categoryLauncherTileShape(cellSide: CGFloat) -> RoundedRectangle {
+    RoundedRectangle(cornerRadius: cellSide * 0.11)
+}
 
-    func body(content: Content) -> some View {
-        content
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 12, coordinateSpace: .global)
-                    .updating($gestureActive) { _, active, _ in active = true }
-                    .onChanged { value in
-                        if axis == 0 {
-                            axis = abs(value.translation.width) > abs(value.translation.height) * 1.5 ? 1 : 2
-                        }
-                        if axis == 1 { navigation?.onDrag?(value.translation.width) }
+struct CategoryLauncherTools: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let cellSide: CGFloat
+    let onAllApps: () -> Void
+    let onSettings: () -> Void
+    let readingFocus: AccessibilityFocusState<String?>.Binding
+
+    var body: some View {
+        let shape = categoryLauncherTileShape(cellSide: cellSide)
+        let dark = colorScheme == .dark
+        let fill = dark ? VisionCraftHomeUI.launcherPosterTile : Color(visionCraftHex: 0xF4F5ED)
+        let outline = dark ? VisionCraftHomeUI.launcherPosterText.opacity(0.58) : Color(visionCraftHex: 0x768577)
+        HStack(spacing: 8) {
+            CategoryLauncherShortcutButton(
+                item: VisionCraftActionItem(id: "all-apps", icon: "square.grid.3x3.fill", title: "전체 앱·기능",
+                    description: "", action: onAllApps),
+                artName: nil, onSelected: { _ in }, onSettings: onSettings, readingFocus: readingFocus)
+            CategoryLauncherShortcutButton(
+                item: VisionCraftActionItem(id: "settings", icon: "gearshape", title: "설정",
+                    description: "", action: onSettings),
+                artName: nil, onSelected: { _ in }, onSettings: onSettings, readingFocus: readingFocus)
+        }
+        .background(fill, in: shape)
+        .clipShape(shape)
+        .overlay {
+            ZStack {
+                shape.strokeBorder(outline, lineWidth: 1.5)
+                Rectangle()
+                    .fill(dark ? VisionCraftHomeUI.launcherPosterOutline : Color(visionCraftHex: 0x93A193))
+                    .frame(width: 1, height: 28)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
+private struct CategoryLauncherShortcutButton: View {
+    let item: VisionCraftActionItem
+    let artName: String?
+    var cellSize: CGSize? = nil
+    let onSelected: (String) -> Void
+    let onSettings: () -> Void
+    let readingFocus: AccessibilityFocusState<String?>.Binding
+
+    var body: some View {
+        let open = {
+            onSelected(item.id)
+            item.action()
+        }
+        Button(action: open) {
+            Group {
+                if let cellSize {
+                    let cellSide = min(cellSize.width, cellSize.height)
+                    ViewThatFits(in: [.horizontal, .vertical]) {
+                        tileTitle(26).fixedSize(horizontal: item.id == "listening", vertical: true)
+                        tileTitle(22).fixedSize(horizontal: item.id == "listening", vertical: true)
+                        tileTitle(18)
                     }
-                    .onEnded { value in
-                        if axis == 1 {
-                            if let finish = navigation?.onDragEnd {
-                                finish(false)
-                            } else if abs(value.translation.width) >= max(64, width * 0.15) {
-                                navigation?.onTurn(value.translation.width < 0 ? 1 : -1)
-                            }
+                    .padding(.leading, cellSide * 0.09)
+                    .padding(.trailing, cellSide * 0.03)
+                    .padding(.top, cellSize.height * 0.10)
+                    .frame(width: cellSize.width, height: cellSize.height, alignment: .topLeading)
+                    .background(alignment: .bottomTrailing) {
+                        if let artName {
+                            Image(decorative: artName).resizable().scaledToFit()
+                                .frame(width: cellSide * 0.57, height: cellSide * 0.57)
+                                .opacity(0.33)
+                                .offset(x: cellSide * 0.02, y: cellSide * 0.05)
                         }
-                        axis = 0
-                    },
-                including: enabled && navigation != nil ? .all : .none
-            )
-            .onChange(of: gestureActive) { _, active in
-                if !active, axis == 1 {
-                    navigation?.onDragEnd?(true)
-                    axis = 0
+                    }
+                    .clipped()
+                    .accessibilityLabel(Text(AppLocalization.string(item.title)))
+                } else {
+                    Image(systemName: item.icon).resizable().scaledToFit()
+                        .frame(width: 30, height: 30)
+                        .frame(width: 56, height: 56)
+                        .accessibilityLabel(Text(AppLocalization.string(item.title)))
                 }
             }
+            .foregroundStyle(VisionCraftHomeUI.launcherPosterText)
+            .contentShape(Rectangle())
+        }
+        .modifier(LauncherPosterLongPress(onTap: open, onLongPress: onSettings))
+        .buttonStyle(CategoryLauncherShortcutPressStyle())
+        .accessibilityFocused(readingFocus, equals: item.id)
+    }
+
+    private func tileTitle(_ size: CGFloat) -> some View {
+        Text(AppLocalization.string(item.id == "listening" ? "launcher.radio.tile.title" : item.title))
+            .visionCraftAndroidText(size, weight: .bold, relativeTo: .headline)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -82,7 +153,7 @@ struct LauncherPosterLongPress: ViewModifier {
     func body(content: Content) -> some View {
         if let onLongPress {
             content.launcherLongPress(onTap: onTap, onLongPress: onLongPress)
-                .accessibilityAction(named: Text("위젯 추가"), onLongPress)
+                .accessibilityAction(named: Text("설정"), onLongPress)
         } else {
             content
         }

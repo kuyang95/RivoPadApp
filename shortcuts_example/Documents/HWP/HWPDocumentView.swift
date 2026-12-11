@@ -1331,8 +1331,30 @@ final class HWPDocumentViewModel: ObservableObject {
             }
         }
         if forward, registeringUndo, !group.mutations.isEmpty {
-            let updated = HWPBlockEditing.replacing(
-                group.mutations.map { ($0.index, $0.newBlock) }, in: blocks, layouts: pageLayouts)
+            // A generated HWPX may omit line caches for the whole section. Measure the
+            // original paragraphs together so an edited paragraph keeps its starting Y.
+            var baseline = blocks
+            var measuredIndices: [Int] = []
+            if package != nil {
+                let paths = Set(group.mutations.filter {
+                    $0.oldBlock.lineLayouts.isEmpty && $0.oldBlock.region.kind == .body
+                }.map { $0.oldBlock.sectionPath })
+                for path in paths {
+                    guard let layout = pageLayouts.first(where: { $0.sectionIndex == HWPPageSetup.sectionIndex(path) }) else { continue }
+                    let indices = blocks.indices.filter { blocks[$0].sectionPath == path }
+                    let measured = HWPFlowLayout.resolvingMissingLines(indices.map { blocks[$0] }, layout: layout)
+                    for (index, block) in zip(indices, measured) where block != blocks[index] {
+                        baseline[index] = block
+                        measuredIndices.append(index)
+                    }
+                }
+            }
+            var updated = HWPBlockEditing.replacing(
+                group.mutations.map { ($0.index, $0.newBlock) }, in: baseline, layouts: pageLayouts)
+            // Keep untouched paragraphs in their original representation on disk.
+            for index in measuredIndices where updated[index] == baseline[index] {
+                updated[index] = blocks[index]
+            }
             apply(MutationGroup(before: blocks, after: updated, oldSelection: selectedBlockID,
                 newSelection: group.mutations.first?.newBlock.id), forward: true, registeringUndo: true)
             return
@@ -1473,20 +1495,9 @@ struct HWPDocumentExportFile: FileDocument {
     }
 }
 
-private enum HWPDocumentViewMode: String, CaseIterable, Identifiable {
+private enum HWPDocumentViewMode {
     case originalDocument
     case accessibleDocument
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .accessibleDocument:
-            return AppLocalization.string("간편")
-        case .originalDocument:
-            return AppLocalization.string("원본")
-        }
-    }
 }
 
 private enum HWPOriginalPreviewElement: Identifiable {
@@ -1604,11 +1615,11 @@ struct HWPDocumentView: View {
     @State private var editingEquation: HWPEquationEditing.Target?
     @State private var editingTextBox: HWPTextBoxEditing.Target?
     @State private var insertingTextBox: HWPTextBoxEditing.Selection?
-    @State private var ribbonTab: HWPRibbonTab = .character
+    @State private var ribbonTab: HWPRibbonTab = .ai
     @State private var ribbonCollapsed = false
     @State private var showsMoreActions = false
     @State private var pendingMoreAction: HWPDocumentAction?
-    @ScaledMetric(relativeTo: .subheadline) private var pickerWidth = 184.0
+    @State private var showsPageControls = false
 
     init(fileURL: URL, originalDocumentID: UUID? = nil) {
         _viewModel = StateObject(
@@ -1662,7 +1673,8 @@ struct HWPDocumentView: View {
             onDismiss: performPendingMoreAction
         ) {
             HWPDocumentActionsDialog(
-                showsEditingAction: viewMode == .accessibleDocument,
+                isSimpleView: viewMode == .accessibleDocument,
+                status: [viewModel.status, saveStateText].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "),
                 isEditing: isEditingAccessibleDocument,
                 showsAI: showsAI,
                 isEditableDocument: viewModel.isEditableDocument,
@@ -1843,6 +1855,7 @@ struct HWPDocumentView: View {
 
     private var availableRibbonTabs: [HWPRibbonTab] {
         var tabs: [HWPRibbonTab] = [.character, .paragraph, .insert, .page, .find]
+        if showsAI && viewModel.isEditableDocument { tabs.insert(.ai, at: 0) }
         if let block = originalEditor.activation?.block, HWPCellFormatting.supports(block) {
             tabs.append(.table)
         }
@@ -1864,7 +1877,20 @@ struct HWPDocumentView: View {
         }
     }
 
+    private func tapRibbonTab(_ tab: HWPRibbonTab) {
+        if tab == activeRibbonTab && !ribbonCollapsed {
+            ribbonCollapsed = true
+        } else {
+            selectRibbonTab(tab)
+        }
+    }
+
     private func selectRibbonTab(_ tab: HWPRibbonTab) {
+        if tab == .ai {
+            originalEditor.finish()
+            viewModel.commitEditorChange()
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
         ribbonTab = tab
         ribbonCollapsed = false
         if tab == .find {
@@ -1873,8 +1899,12 @@ struct HWPDocumentView: View {
         } else {
             if documentNavigation.showsSearch { documentNavigation.closeSearch() }
             // A tab changes tools only; keep the editor's selection and composing text.
-            originalEditor.restoreFocus()
+            if tab != .ai { originalEditor.restoreFocus() }
         }
+    }
+
+    private var aiPanelPresented: Bool {
+        showsAI && viewModel.isEditableDocument && ribbonTab == .ai && !ribbonCollapsed
     }
 
     private var ribbon: some View {
@@ -1882,7 +1912,7 @@ struct HWPDocumentView: View {
             if !ribbonCollapsed {
                 if [.character, .paragraph, .table].contains(activeRibbonTab) {
                     formattingRibbonTools
-                } else if activeRibbonTab != .find {
+                } else if activeRibbonTab != .find && activeRibbonTab != .ai {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 16) {
                             switch activeRibbonTab {
@@ -1903,7 +1933,7 @@ struct HWPDocumentView: View {
                     .font(.subheadline)
                     .buttonStyle(.plain)
                     .overlay(alignment: .bottom) { Divider() }
-                } else if !documentNavigation.showsSearch {
+                } else if activeRibbonTab == .find && !documentNavigation.showsSearch {
                     Button("찾기·바꾸기", systemImage: "magnifyingglass") { selectRibbonTab(.find) }
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                         .padding(.horizontal, 12)
@@ -2100,6 +2130,32 @@ struct HWPDocumentView: View {
 
     private var content: some View {
         VStack(spacing: 0) {
+            if showsAI, viewModel.isEditableDocument {
+                WordAIChatPanel(
+                    isAvailable: FirebaseRuntime.isConfigured,
+                    catalogProvider: { request in
+                        originalEditor.finish()
+                        return viewModel.makeAIRetrievalCatalog(for: request)
+                    },
+                    snapshotProvider: { request, catalog, retrieval in
+                        viewModel.makeAISnapshot(
+                            for: request,
+                            catalog: catalog,
+                            retrievalPlan: retrieval
+                        )
+                    },
+                    onApply: { plan in
+                        originalEditor.finish()
+                        return try viewModel.applyAIPlan(plan)
+                    },
+                    documentDisplayName: "한글",
+                    showsHeader: false,
+                    isPresented: aiPanelPresented,
+                    inputPrompt: "무엇을 바꿀까요?",
+                    allowsVoiceInput: true,
+                    appliesEditsAutomatically: true
+                )
+            }
             if viewModel.isLegacyReadOnly {
                 // A read-only HWP can still be edited as an HWPX copy of its text (also in 더보기).
                 HWPDocumentNoticeBand(
@@ -2124,7 +2180,9 @@ struct HWPDocumentView: View {
                         allowsReplacement: viewModel.isEditableDocument,
                         finishEditing: prepareSearch, onReplace: replaceMatches)
                 }
+                overflowNotice
                 originalDocumentView
+                    .ignoresSafeArea(.container, edges: .bottom)
                     .allowsHitTesting(!viewModel.isSaving)
             } else {
                 // 간편 보기 has no ribbon: its 찾기 is the header's magnifying glass (Android `HwpSearchBar` over the list).
@@ -2149,77 +2207,49 @@ struct HWPDocumentView: View {
                     editorPanel
                 }
             }
-            statusBar
-            Divider()
-            viewModePicker
-            if showsAI, viewModel.isEditableDocument {
-                WordAIChatPanel(
-                    isAvailable: FirebaseRuntime.isConfigured,
-                    catalogProvider: { request in
-                        originalEditor.finish()
-                        return viewModel.makeAIRetrievalCatalog(for: request)
-                    },
-                    snapshotProvider: { request, catalog, retrieval in
-                        viewModel.makeAISnapshot(
-                            for: request,
-                            catalog: catalog,
-                            retrievalPlan: retrieval
-                        )
-                    },
-                    onApply: { plan in
-                        originalEditor.finish()
-                        return try viewModel.applyAIPlan(plan)
-                    },
-                    documentDisplayName: "한글",
-                    showsHeader: false,
-                    allowsVoiceInput: true,
-                    appliesEditsAutomatically: true,
-                    offersHangulChatGPTTrial: true
-                )
-            }
         }
-    }
-
-    private var viewModePicker: some View {
-        VStack(spacing: 6) {
-            if viewMode == .originalDocument,
-               !originalEditor.overflowingBlockIDs.isEmpty {
-                Label(
-                    "원래 문단 영역보다 긴 입력이 있습니다. 편집 중 문단 안에서 스크롤하여 확인하세요.",
-                    systemImage: "exclamationmark.triangle"
-                )
-                .font(.caption)
-                .foregroundStyle(VisionCraftUI.secondaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    navigationControls
-                    Spacer(minLength: 0)
-                    compactModePicker
-                }
-                VStack(spacing: 0) {
-                    navigationControls
-                    compactModePicker.frame(maxWidth: .infinity, alignment: .trailing)
-                }
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(VisionCraftUI.surface)
     }
 
     @ViewBuilder
-    private var navigationControls: some View {
-        if viewMode == .originalDocument {
-            HWPDocumentNavigationControls(navigation: documentNavigation, showsSearchButton: false) {
-                originalEditor.finish()
-                viewModel.commitEditorChange()
+    private var overflowNotice: some View {
+        if !originalEditor.overflowingBlockIDs.isEmpty {
+            Label("원래 문단 영역보다 긴 입력이 있습니다. 편집 중 문단 안에서 스크롤하여 확인하세요.",
+                  systemImage: "exclamationmark.triangle")
+                .font(.caption)
+                .foregroundStyle(VisionCraftUI.secondaryText)
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private var pageIndicator: some View {
+        if !documentNavigation.pages.isEmpty {
+            let current = documentNavigation.currentPageIndex + 1
+            let count = documentNavigation.pages.count
+            Button { showsPageControls = true } label: {
+                Text("\(current) / \(count)")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(VisionCraftUI.secondaryText)
+                    .fixedSize()
+                    .frame(minWidth: 48, minHeight: 48)
+            }
+            .accessibilityLabel("쪽 정보")
+            .accessibilityValue(AppLocalization.format("%lld / %lld쪽", current, count))
+            .accessibilityIdentifier("hwp-page-info")
+            .popover(isPresented: $showsPageControls) {
+                HWPDocumentNavigationControls(navigation: documentNavigation, showsSearchButton: false) {
+                    originalEditor.finish()
+                    viewModel.commitEditorChange()
+                }
+                .padding(8)
+                .presentationCompactAdaptation(.popover)
             }
         }
     }
 
     private func prepareSearch() {
+        if ribbonTab == .ai { ribbonTab = .find }
         originalEditor.finish()
         viewModel.commitEditorChange()
         documentNavigation.update(blocks: viewModel.blocks, layouts: viewModel.pageLayouts)
@@ -2247,18 +2277,6 @@ struct HWPDocumentView: View {
         } catch {
             documentNavigation.replacementMessage = error.localizedDescription
         }
-    }
-
-    private var compactModePicker: some View {
-        Picker("보기 방식", selection: $viewMode) {
-            ForEach(HWPDocumentViewMode.allCases) { mode in
-                Text(mode.title).tag(mode)
-            }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .frame(width: pickerWidth)
-        .frame(minHeight: 48)
     }
 
     @ViewBuilder
@@ -3671,26 +3689,6 @@ struct HWPDocumentView: View {
         .background(VisionCraftUI.surface)
     }
 
-    private var statusBar: some View {
-        HStack(spacing: 8) {
-            Text(viewModel.status)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let saveState = saveStateText {
-                Text(saveState)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-        }
-        .font(.footnote)
-        .foregroundStyle(VisionCraftUI.secondaryText)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(VisionCraftUI.surface)
-        .accessibilityElement(children: .combine)
-    }
-
-    /// The autosave state after the status (Android `HwpStatusCaption`): shown and read when the
-    /// line is focused, never announced.
     private var saveStateText: String? {
         guard viewModel.isEditableDocument else { return nil }
         if viewModel.isAutosaving { return AppLocalization.string("자동 저장 중…") }
@@ -3705,8 +3703,21 @@ struct HWPDocumentView: View {
             if viewMode == .originalDocument, !viewModel.isLoading,
                !(viewModel.errorDescription != nil && viewModel.blocks.isEmpty) {
                 HWPRibbonTabBar(tabs: availableRibbonTabs, selected: activeRibbonTab,
-                    isCollapsed: $ribbonCollapsed, onSelect: selectRibbonTab)
+                    isCollapsed: ribbonCollapsed, onSelect: tapRibbonTab) { pageIndicator }
             } else {
+                if viewMode == .accessibleDocument, showsAI, viewModel.isEditableDocument {
+                    Button { tapRibbonTab(.ai) } label: {
+                        Text("AI 편집")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 48)
+                            .background(aiPanelPresented ? Color.accentColor.opacity(0.12) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(aiPanelPresented ? .isSelected : [])
+                    .accessibilityIdentifier("hwp-ribbon-ai")
+                }
                 Spacer(minLength: 0)
             }
             documentActions
@@ -3786,10 +3797,13 @@ struct HWPDocumentView: View {
         guard let action = pendingMoreAction else { return }
         pendingMoreAction = nil
         switch action {
+        case .toggleViewMode:
+            viewMode = viewMode == .originalDocument ? .accessibleDocument : .originalDocument
         case .toggleAccessibleEditing:
             isEditingAccessibleDocument.toggle()
         case .toggleAI:
             showsAI.toggle()
+            if showsAI { selectRibbonTab(.ai) } else if ribbonTab == .ai { ribbonTab = .character }
         case .fonts:
             showsFontManager = true
         case .convertToHWPX:

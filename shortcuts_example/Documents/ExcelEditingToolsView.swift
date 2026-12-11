@@ -115,7 +115,7 @@ struct ExcelEditingToolsView: View {
                 Button("붙여넣기") { selectionAction { viewModel.pasteSelection() } }.disabled(!canEdit)
                 Button("값 지우기", role: .destructive) { selectionAction { viewModel.clearSelection() } }.disabled(!canEdit)
             } footer: {
-                Text("셀을 길게 누른 뒤 끌어서 범위를 선택할 수도 있습니다. 행 번호나 열 이름을 누르면 해당 데이터 행·열을 선택합니다.")
+                Text("셀을 길게 누른 뒤 끌어 범위를 선택합니다. 행 번호는 길게 눌러 전체 행을 선택하고, 열 이름은 눌러 전체 열을 선택합니다.")
             }
             Section {
                 Button("아래로 채우기") { selectionAction { viewModel.fillSelection(across: false) } }

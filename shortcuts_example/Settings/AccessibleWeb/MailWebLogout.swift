@@ -11,9 +11,8 @@ final class MailWebLogout: ObservableObject {
 
     func version(_ store: UUID) -> Int { versions[store, default: 0] }
 
-    func signOut(_ account: MailAccount) async {
+    func signOut(store identifier: UUID) async {
         guard storeInProgress == nil else { return }
-        let identifier = account.storeIdentifier
         storeInProgress = identifier
         defer { storeInProgress = nil }
         let store = identifier == EasyYouTubePage.storeIdentifier

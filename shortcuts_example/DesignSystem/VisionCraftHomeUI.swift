@@ -27,8 +27,8 @@ enum VisionCraftHomeUI {
     static let launcherPosterCanvas = color(0xE8E9E2, 0x151B18)
     static let launcherPosterTile = color(0xF7F7EF, 0x202A25)
     static let launcherPosterText = color(0x183129, 0xF1F6ED)
-    static let launcherPosterOutline = color(0xC9D0C5, 0x54685D)
     static let launcherPosterCorner = color(0xE0E1DB, 0x3A3D38)
+    static let launcherPosterOutline = color(0xC9D0C5, 0x54685D)
     /// 잉크 버튼 글자 = 배경색(라이트 흰색, 다크 검정). Android `VcHomeSoftButton(ink = true)`.
     static let onPrimary = VisionCraftUI.background
     static let switchOn = color(0x34C759, 0x34C759)
@@ -285,14 +285,18 @@ private struct VisionCraftLauncherPosterTile: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             .background {
                 VisionCraftHomeUI.launcherPosterTile
-                Path { path in
-                    path.move(to: CGPoint(x: size.width * 0.30, y: 0))
-                    path.addCurve(to: CGPoint(x: size.width, y: size.height * 0.74),
-                        control1: CGPoint(x: size.width * 0.30, y: size.height * 0.41),
-                        control2: CGPoint(x: size.width * 0.61, y: size.height * 0.74))
-                    path.addLine(to: CGPoint(x: size.width, y: 0))
-                    path.closeSubpath()
-                }.fill(VisionCraftHomeUI.launcherPosterCorner)
+                if category.id == "camera" || category.id == "reading" {
+                    Path { path in
+                        path.move(to: CGPoint(x: size.width * 0.30, y: 0))
+                        path.addCurve(to: CGPoint(x: size.width, y: size.height * 0.74),
+                            control1: CGPoint(x: size.width * 0.30, y: size.height * 0.41),
+                            control2: CGPoint(x: size.width * 0.61, y: size.height * 0.74))
+                        path.addLine(to: CGPoint(x: size.width, y: 0))
+                        path.closeSubpath()
+                    }
+                    .fill(VisionCraftHomeUI.launcherPosterCorner)
+                    .accessibilityHidden(true)
+                }
             }
         }
         .overlay {
@@ -300,37 +304,7 @@ private struct VisionCraftLauncherPosterTile: View {
                 .allowsHitTesting(false)
         }
         .clipShape(shape)
-        .overlay { shape.strokeBorder(VisionCraftHomeUI.launcherPosterOutline, lineWidth: 1) }
-        .modifier(VisionCraftLauncherTileDepth(pressed: pressed))
         .contentShape(shape)
-    }
-}
-
-struct VisionCraftLauncherTileDepth: ViewModifier {
-    var pressed = false
-    @Environment(\.colorScheme) private var colorScheme
-
-    func body(content: Content) -> some View {
-        let dark = colorScheme == .dark
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        content
-            .overlay {
-                shape.fill(LinearGradient(colors: [
-                    .white.opacity(dark ? 0.055 : 0.035),
-                    .clear,
-                    .black.opacity(dark ? 0.04 : 0.018)
-                ], startPoint: .top, endPoint: .bottom))
-                .allowsHitTesting(false)
-            }
-            .overlay {
-                shape.strokeBorder(LinearGradient(colors: [
-                    .white.opacity(dark ? 0.12 : 0.48), .clear
-                ], startPoint: .top, endPoint: .bottom), lineWidth: 0.5)
-                .padding(1)
-                .allowsHitTesting(false)
-            }
-            .shadow(color: .black.opacity(dark ? 0.24 : 0.08),
-                    radius: pressed ? 1 : 2, x: 0, y: pressed ? 0.5 : 1.5)
     }
 }
 
