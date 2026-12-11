@@ -15,27 +15,6 @@ private struct RatioEditorSelection: Identifiable {
     var id: String { widgetID + option }
 }
 
-private struct RatioAppLink: Identifiable, Codable {
-    var id = UUID().uuidString
-    var name: String
-    var address: String
-    var iconData: Data?
-}
-
-// AppStorage can be read many times per tile. Decode only when its bytes change.
-private final class LauncherStoredList<Element: Decodable> {
-    private var data: Data?
-    private var items: [Element]?
-
-    func read(_ current: Data) -> [Element]? {
-        if data != current {
-            items = current.isEmpty ? nil : try? JSONDecoder().decode([Element].self, from: current)
-            data = current
-        }
-        return items
-    }
-}
-
 private struct RatioEntry: Identifiable {
     var id: String
     var name: String
@@ -156,10 +135,11 @@ struct RatioLauncherView: View {
         }
     }
 
-    @State private var appList = LauncherStoredList<RatioAppLink>()
-    @State private var widgetList = LauncherStoredList<RatioHomeItem>()
-    @State private var previousWidgetList = LauncherStoredList<RatioHomeItem>()
-    private var apps: [RatioAppLink] { appList.read(appsData) ?? [] }
+    @State private var appCatalog = LauncherStoredValue<RatioAppCatalog>()
+    @State private var widgetList = LauncherStoredValue<[RatioHomeItem]>()
+    @State private var previousWidgetList = LauncherStoredValue<[RatioHomeItem]>()
+    private var apps: [RatioAppLink] { appCatalog.read(appsData)?.apps ?? [] }
+    private func appLink(id: String) -> RatioAppLink? { appCatalog.read(appsData)?.byID[id] }
     private var favorites: [String] { favoritesRaw.split(separator: ",").map(String.init) }
     private var categoryWidgets: [RatioMediaKind] {
         var seen: Set<RatioMediaKind> = []
@@ -197,10 +177,17 @@ struct RatioLauncherView: View {
             return [defaultSearchWidget] + old.map(\.normalized)
         }
         let ids = favorites.filter { !["documents", "scan"].contains($0) }
-        let extra = apps.filter { !ids.contains($0.id) }.prefix(max(0, 5 - ids.filter { id in apps.contains { $0.id == id } }.count)).map(\.id)
+        let catalog = appCatalog.read(appsData)
+        let installedApps = catalog?.apps ?? []
+        let pinnedAppCount = ids.filter { catalog?.byID[$0] != nil }.count
+        let pinnedIDs = Set(ids)
+        let extraCount = max(0, 5 - pinnedAppCount)
+        let extra = installedApps.lazy.filter { !pinnedIDs.contains($0.id) }.prefix(extraCount).map(\.id)
+        let entriesByID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return [defaultSearchWidget] + (ids + extra).compactMap { id in
-            entries.first { $0.id == id }.map { RatioHomeItem(id: id, name: $0.name, textOnly: $0.isApp,
-                columns: $0.isApp ? 4 : 2, rows: $0.isApp ? 1 : 2) }
+            guard let entry = entriesByID[id] else { return nil }
+            return RatioHomeItem(id: id, name: entry.name, textOnly: entry.isApp,
+                                 columns: entry.isApp ? 4 : 2, rows: entry.isApp ? 1 : 2)
         }
     }
     private var defaultSearchWidget: RatioHomeItem { RatioHomeItem(id: "widget:search", name: "통합 검색", columns: searchColumns, rows: searchRows) }
@@ -986,7 +973,7 @@ struct RatioLauncherView: View {
             } else {
                 HStack(spacing: 16) {
                     if !widget.textOnly {
-                        if let image = appIcon(apps.first(where: { $0.id == widget.id })?.iconData) {
+                        if let image = appIcon(appLink(id: widget.id)?.iconData) {
                             Image(uiImage: image).resizable().scaledToFit().frame(width: 40, height: 40).accessibilityHidden(true)
                         } else { Image(systemName: entry?.icon ?? (widget.isWeek ? "calendar" : "square.grid.2x2")).font(.title).accessibilityHidden(true) }
                     }
@@ -1030,7 +1017,7 @@ struct RatioLauncherView: View {
                 let added = !current && widgets.contains { $0.id == entry.id }
                 widgetAddRow(entry.name, image: entry.icon, added: added,
                     detail: current ? "현재 사용 중" : entry.isApp ? nil : "누르면 기능 실행", current: current, navigation: true,
-                    iconData: apps.first { $0.id == entry.id }?.iconData) {
+                    iconData: appLink(id: entry.id)?.iconData) {
                     replaceWidgetTarget(with: entry)
                 }
             }
@@ -1044,7 +1031,7 @@ struct RatioLauncherView: View {
               entry.id != id, !widgets.contains(where: { $0.id == entry.id }) else { return }
         var replacement = source
         replacement.id = entry.id; replacement.name = entry.name
-        replacement.iconText = source.iconText == true && entry.isApp && apps.first(where: { $0.id == entry.id })?.iconData != nil
+        replacement.iconText = source.iconText == true && entry.isApp && appLink(id: entry.id)?.iconData != nil
         saveWidgets(widgets.map { $0.id == id ? replacement : $0 })
         if editingWidget == id { editingWidget = entry.id }
         if addedWidgetID == id { addedWidgetID = entry.id }
@@ -1070,7 +1057,7 @@ struct RatioLauncherView: View {
                             }
                         } else {
                             tab("기본 색상", selected: widget.colorKey == nil && widget.iconText != true) { var w = widget; w.colorKey = nil; w.iconText = false; changeWidget(w); editorSelection = nil }
-                            if widget.textOnly, let data = apps.first(where: { $0.id == widget.id })?.iconData, UIImage(data: data) != nil {
+                            if widget.textOnly, let data = appLink(id: widget.id)?.iconData, UIImage(data: data) != nil {
                                 tab("앱 아이콘 색", selected: widget.iconText == true) { var w = widget; w.iconText = true; changeWidget(w); editorSelection = nil }
                             }
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 8)], spacing: 8) {
@@ -1153,7 +1140,7 @@ struct RatioLauncherView: View {
                 .padding(16).background(RatioStyle.surface, in: RoundedRectangle(cornerRadius: 16))
             let shown = entries.filter { $0.isApp && (query.isEmpty || $0.name.localizedStandardContains(query)) }
             ForEach(shown) { entry in
-                widgetAddRow(entry.name, image: "app", added: widgets.contains { $0.id == entry.id }, detail: "아이콘 바로가기", iconData: apps.first { $0.id == entry.id }?.iconData) {
+                widgetAddRow(entry.name, image: "app", added: widgets.contains { $0.id == entry.id }, detail: "아이콘 바로가기", iconData: appLink(id: entry.id)?.iconData) {
                     addWidget(RatioHomeItem(id: entry.id, name: entry.name, columns: 1, rows: 1, iconOnly: true))
                 }
             }
@@ -1267,7 +1254,7 @@ struct RatioLauncherView: View {
         let ink = widget.textOnly ? style.readableHomeText(fill, light: lightHome) : compact && fill == nil ? homeInk : tileColors.ink
         let content = VStack(alignment: compact ? .center : .leading, spacing: 8) {
                 if !widget.textOnly && (compact || showIcons || entry?.isApp == true) {
-                    if let image = appIcon(apps.first(where: { $0.id == widget.id })?.iconData) {
+                    if let image = appIcon(appLink(id: widget.id)?.iconData) {
                         Image(uiImage: image).resizable().scaledToFit()
                             .frame(width: min(72, max(24, (compact ? 48 * sqrt(CGFloat(widget.columns * widget.rows)) : 36 * scale))), height: min(72, max(24, (compact ? 48 * sqrt(CGFloat(widget.columns * widget.rows)) : 36 * scale)))).accessibilityHidden(true)
                     } else {
@@ -1279,7 +1266,7 @@ struct RatioLauncherView: View {
                     .visionCraftAndroidText(compact ? 18 : widget.textOnly ? CGFloat(shortcutTextSize) : min(56, max(24, 34 * scale)), weight: .bold)
                     .fixedSize(horizontal: false, vertical: height == nil)
                 if widget.textOnly, widget.iconText == true,
-                   let data = apps.first(where: { $0.id == widget.id })?.iconData,
+                   let data = appLink(id: widget.id)?.iconData,
                    let color = RatioIconColor.color(data) {
                     title.foregroundStyle(style.readableHomeText(color, light: lightHome))
                 } else { title }
@@ -1324,7 +1311,7 @@ struct RatioLauncherView: View {
             GeometryReader { geometry in
                 let size = min(geometry.size.width, geometry.size.height, 192)
                 Group {
-                    if let image = appIcon(apps.first(where: { $0.id == widget.id })?.iconData) {
+                    if let image = appIcon(appLink(id: widget.id)?.iconData) {
                         Image(uiImage: image).resizable().scaledToFit().frame(width: size, height: size)
                     } else if let art = categoryTileArt(widget.id) {
                         VisionCraftActionArtwork(name: art).frame(width: size, height: size)
@@ -1375,7 +1362,7 @@ struct RatioLauncherView: View {
     }
     private func tallShortcutContent(_ widget: RatioHomeItem, entry: RatioEntry?,
                                      colors: (fill: Color, ink: Color), width: CGFloat, height: CGFloat? = nil) -> some View {
-        let image = appIcon(apps.first(where: { $0.id == widget.id })?.iconData)
+        let image = appIcon(appLink(id: widget.id)?.iconData)
         let padding: CGFloat = 14
         let contentWidth = max(0, width - padding * 2)
         let iconSize = min(112, contentWidth)
