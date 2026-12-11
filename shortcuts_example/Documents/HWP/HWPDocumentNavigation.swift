@@ -30,11 +30,36 @@ struct HWPDocumentViewportLayout {
         contentSize = CGSize(width: width, height: max(1, y + 2))
     }
 
+    /// Pages are stacked in increasing Y order, with a gap between adjacent sheets.
+    func visiblePageIndices(in viewport: CGRect) -> [Int] {
+        guard !viewport.isNull else { return [] }
+        var lower = 0
+        var upper = pageRects.count
+        while lower < upper {
+            let mid = lower + (upper - lower) / 2
+            if pageRects[mid].maxY < viewport.minY { lower = mid + 1 }
+            else { upper = mid }
+        }
+        var result: [Int] = []
+        for index in lower..<pageRects.count {
+            let page = pageRects[index]
+            if page.minY > viewport.maxY { break }
+            if page.intersects(viewport) { result.append(index) }
+        }
+        return result
+    }
+
     func pageIndex(in viewport: CGRect) -> Int {
-        // At a page boundary, report the page occupying most of the viewport.
-        pageRects.indices.max {
-            visibleArea(pageRects[$0], viewport) < visibleArea(pageRects[$1], viewport)
-        } ?? 0
+        var best = 0
+        var largestArea: CGFloat = 0
+        for index in visiblePageIndices(in: viewport) {
+            let area = visibleArea(pageRects[index], viewport)
+            if area > largestArea {
+                largestArea = area
+                best = index
+            }
+        }
+        return best
     }
 
     private func visibleArea(_ page: CGRect, _ viewport: CGRect) -> CGFloat {

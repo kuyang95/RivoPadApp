@@ -134,6 +134,13 @@ final class HWPDocumentNavigationTests: XCTestCase {
         let layout = navigation.viewport
         XCTAssertEqual(layout.pageIndex(in: layout.pageRects[4]), 4)
         XCTAssertGreaterThan(layout.contentSize.height, layout.pageRects[4].maxY)
+        for rect in layout.pageRects {
+            for viewport in [rect, rect.insetBy(dx: -40, dy: -40), rect.offsetBy(dx: rect.width * 2, dy: 0),
+                             CGRect(x: rect.minX, y: rect.maxY, width: rect.width, height: 1)] {
+                let expected = layout.pageRects.indices.filter { layout.pageRects[$0].intersects(viewport) }
+                XCTAssertEqual(layout.visiblePageIndices(in: viewport), expected)
+            }
+        }
     }
 
     private func controller(size: CGSize = CGSize(width: 635, height: 10_000)) -> HWPDocumentZoomController {

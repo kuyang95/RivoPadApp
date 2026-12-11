@@ -67,14 +67,15 @@ struct HWPOriginalDocumentCanvas: View {
     }
 
     private func visiblePageIndices(in rect: CGRect) -> [Int] {
-        navigation.pages.indices.filter { index in
-            navigation.viewport.pageRects[index].intersects(rect)
-                // Keep marked Korean text and selection alive even if the user
-                // pans the paragraph outside the buffered viewport.
-                || (editing.activeID.map { id in
-                    navigation.pages[index].bodyBlocks.contains { HWPInlineParagraphGeometry.sourceID($0.id) == id }
-                } ?? false)
+        let visible = navigation.viewport.visiblePageIndices(in: rect)
+        guard let id = editing.activeID else { return visible }
+        // Keep marked text alive if the user pans its page outside the buffer.
+        let pinned = navigation.pages.indices.filter { index in
+            !visible.contains(index) && navigation.pages[index].bodyBlocks.contains {
+                HWPInlineParagraphGeometry.sourceID($0.id) == id
+            }
         }
+        return pinned.isEmpty ? visible : (visible + pinned).sorted()
     }
 }
 
