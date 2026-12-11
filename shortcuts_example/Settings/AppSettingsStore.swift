@@ -394,24 +394,14 @@ final class AppSettingsStore:
         }
     }
 
-    @Published var rivoQuickMenuColorIndex:
-        Int
-    {
-        didSet {
-            let normalized =
-                Self.normalizedRivoQuickMenuColorIndex(
-                    rivoQuickMenuColorIndex
-                )
-            if normalized
-                != rivoQuickMenuColorIndex {
-                rivoQuickMenuColorIndex =
-                    normalized
-            }
-            defaults.set(
-                normalized,
-                forKey:
-                    Key.rivoQuickMenuColorIndex
-            )
+    var rivoQuickMenuColorIndex: Int {
+        get {
+            let id = defaults.string(forKey: LocalDocumentColorTheme.homePreferenceKey)
+            return LocalDocumentColorTheme.sharedIndex(for: id ?? LocalDocumentColorTheme.defaultHomeID)
+        }
+        set {
+            let index = Self.normalizedRivoQuickMenuColorIndex(newValue)
+            defaults.set(LocalDocumentColorTheme.all[index].paletteID, forKey: LocalDocumentColorTheme.homePreferenceKey)
         }
     }
 
@@ -516,28 +506,16 @@ final class AppSettingsStore:
                 defaults: defaults,
                 fallback: false
             )
-        let quickMenuColorFallback =
-            LocalDocumentAppearanceStore(
-                defaults: defaults
-            )
-            .load()
-            .colorIndex
-        if defaults.object(
-            forKey:
-                Key.rivoQuickMenuColorIndex
-        ) != nil {
-            rivoQuickMenuColorIndex =
-                Self.normalizedRivoQuickMenuColorIndex(
-                    defaults.integer(
-                        forKey:
-                            Key.rivoQuickMenuColorIndex
-                    )
-                )
-        } else {
-            rivoQuickMenuColorIndex =
-                Self.normalizedRivoQuickMenuColorIndex(
-                    quickMenuColorFallback
-                )
+        let colorKey = LocalDocumentColorTheme.homePreferenceKey
+        if defaults.string(forKey: colorKey) == nil {
+            let reader = LocalDocumentAppearanceStore(defaults: defaults)
+            if reader.hasSavedAppearance {
+                rivoQuickMenuColorIndex = reader.load().colorIndex
+            } else if let index = defaults.object(forKey: Key.rivoQuickMenuColorIndex) as? Int {
+                rivoQuickMenuColorIndex = index
+            } else {
+                defaults.set(LocalDocumentColorTheme.defaultHomeID, forKey: colorKey)
+            }
         }
     }
 
@@ -556,10 +534,7 @@ final class AppSettingsStore:
         appLanguage = .system
         sharedTextEntryMode = .voice
         rivoQuickMenuExpanded = false
-        rivoQuickMenuColorIndex =
-            LocalDocumentAppearance
-            .defaultValue
-            .colorIndex
+        defaults.set(LocalDocumentColorTheme.defaultHomeID, forKey: LocalDocumentColorTheme.homePreferenceKey)
     }
 
     private func save(

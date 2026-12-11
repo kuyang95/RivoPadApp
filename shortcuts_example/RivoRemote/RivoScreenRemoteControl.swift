@@ -99,6 +99,13 @@ nonisolated enum RivoLocalDocumentRemoteAction:
     case invertColor
     case toggleReading
 
+    var changesColor: Bool {
+        switch self {
+        case .previousColor, .nextColor, .originalColor, .invertColor: true
+        default: false
+        }
+    }
+
     func updatedAppearance(
         from appearance:
             LocalDocumentAppearance

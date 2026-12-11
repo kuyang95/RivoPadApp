@@ -7,8 +7,8 @@ enum VisionCraftHomeUI {
     static let background = VisionCraftUI.background
     static let surface = VisionCraftUI.surface
     static let surfaceVariant = VisionCraftUI.surfaceVariant
-    static let highlight = color(0xFFFFFF, 0x2B2B2B)
-    static let shadow = color(0xCCD1D9, 0x000000)
+    static let highlight = HomeColorRole.background.color(light: 0xFFFFFF, dark: 0x2B2B2B)
+    static let shadow = HomeColorRole.background.color(light: 0xCCD1D9, dark: 0x000000)
     static let text = VisionCraftUI.primaryText
     static let secondaryText = VisionCraftUI.secondaryText
     static let icon = VisionCraftUI.icon
@@ -16,35 +16,35 @@ enum VisionCraftHomeUI {
     static let accent = VisionCraftUI.accent
     static let connected = VisionCraftUI.success
     static let connecting = VisionCraftUI.warning
-    static let guideSurface = color(0xFFF9EF, 0x211D18)
-    static let guideAccent = color(0x885024, 0xF3C9A4)
-    static let guideSecondaryText = color(0x6F604F, 0xD4C4AF)
-    static let guideArrow = color(0xFFE1C9, 0x483326)
-    static let guideIcon = color(0xA67C00, 0xD4A72C)
+    static let guideSurface = HomeColorRole.background.color(light: 0xFFF9EF, dark: 0x211D18)
+    static let guideAccent = HomeColorRole.foreground.color(light: 0x885024, dark: 0xF3C9A4)
+    static let guideSecondaryText = HomeColorRole.hint.color(light: 0x6F604F, dark: 0xD4C4AF)
+    static let guideArrow = HomeColorRole.background.color(light: 0xFFE1C9, dark: 0x483326)
+    static let guideIcon = HomeColorRole.foreground.color(light: 0xA67C00, dark: 0xD4A72C)
     /// Shared warm gray artwork plate, kept distinct from pale and gray illustration shapes.
-    static let tileArtBackground = color(0xB1B3AD, 0xA1A59D)
-    static let tileArtIcon = Color(red: 0x28 / 255.0, green: 0x35 / 255.0, blue: 0x46 / 255.0)
-    static let launcherPosterCanvas = color(0xE8E9E2, 0x151B18)
-    static let launcherPosterTile = color(0xF7F7EF, 0x202A25)
-    static let launcherPosterText = color(0x183129, 0xF1F6ED)
-    static let launcherPosterCorner = color(0xE0E1DB, 0x3A3D38)
-    static let launcherPosterOutline = color(0xC9D0C5, 0x54685D)
+    static let tileArtBackground = HomeColorRole.gradientStart.color(light: 0xB1B3AD, dark: 0xA1A59D)
+    static let tileArtIcon = HomeColorRole.foreground.color(light: 0x283546, dark: 0x283546)
+    static let launcherPosterCanvas = HomeColorRole.background.color(light: 0xE8E9E2, dark: 0x151B18)
+    static let launcherPosterTile = HomeColorRole.background.color(light: 0xF7F7EF, dark: 0x202A25)
+    static let launcherPosterText = HomeColorRole.foreground.color(light: 0x183129, dark: 0xF1F6ED)
+    static let launcherPosterCorner = HomeColorRole.decoration.color(light: 0xE0E1DB, dark: 0x3A3D38)
+    static let launcherPosterOutline = HomeColorRole.foreground.color(light: 0xC9D0C5, dark: 0x54685D)
     /// 잉크 버튼 글자 = 배경색(라이트 흰색, 다크 검정). Android `VcHomeSoftButton(ink = true)`.
     static let onPrimary = VisionCraftUI.background
-    static let switchOn = color(0x34C759, 0x34C759)
-    static let switchOff = color(0xB8BDC7, 0xB8BDC7)
+    static let switchOn = HomeColorRole.foreground.color(light: 0x34C759, dark: 0x34C759)
+    static let switchOff = HomeColorRole.foreground.color(light: 0xB8BDC7, dark: 0xB8BDC7)
     /// Android `VCColors.Surface3Light` / `Surface3`: 색 견본 테두리.
-    static let swatchOutline = color(0xDADADA, 0x303030)
+    static let swatchOutline = HomeColorRole.foreground.color(light: 0xDADADA, dark: 0x303030)
     /// `raised` 면의 위·아래 색: 면을 밝은 면 쪽으로 70%, 그림자 쪽으로 28% 섞은 값.
-    static let raisedTop = color(0xFDFDFD, 0x252525)
-    static let raisedBottom = color(0xEDEFF1, 0x111111)
+    static let raisedTop = HomeColorRole.gradientStart.color(light: 0xFDFDFD, dark: 0x252525)
+    static let raisedBottom = HomeColorRole.background.color(light: 0xEDEFF1, dark: 0x111111)
     static let logoAccents: [Color] = [
-        color(0xB5403C, 0xF2A09B),
-        color(0xB2611F, 0xEFB07F),
-        color(0x917511, 0xE6C45C),
-        color(0x4A7A2C, 0xA6D68A),
-        color(0x356AA8, 0x9EC5FF),
-        color(0x7655B4, 0xC6B1F5),
+        HomeColorRole.foreground.color(light: 0xB5403C, dark: 0xF2A09B),
+        HomeColorRole.foreground.color(light: 0xB2611F, dark: 0xEFB07F),
+        HomeColorRole.foreground.color(light: 0x917511, dark: 0xE6C45C),
+        HomeColorRole.foreground.color(light: 0x4A7A2C, dark: 0xA6D68A),
+        HomeColorRole.foreground.color(light: 0x356AA8, dark: 0x9EC5FF),
+        HomeColorRole.foreground.color(light: 0x7655B4, dark: 0xC6B1F5),
     ]
 
     static func logoAccent(_ index: Int) -> Color {
@@ -57,26 +57,14 @@ enum VisionCraftHomeUI {
 
         var color: Color {
             switch self {
-            case .ai: VisionCraftHomeUI.color(0x7655B4, 0xC6B1F5)
-            case .camera: VisionCraftHomeUI.color(0x356AA8, 0x9EC5FF)
-            case .reading: VisionCraftHomeUI.color(0x28765A, 0x99D8BA)
-            case .link: VisionCraftHomeUI.color(0x2A7A86, 0x8FD6E0)
-            case .settings: VisionCraftHomeUI.color(0x976026, 0xE7BE80)
-            case .updates, .neutral: VisionCraftHomeUI.color(0x69778B, 0xB7C5D9)
+            case .ai: HomeColorRole.foreground.color(light: 0x7655B4, dark: 0xC6B1F5)
+            case .camera: HomeColorRole.foreground.color(light: 0x356AA8, dark: 0x9EC5FF)
+            case .reading: HomeColorRole.foreground.color(light: 0x28765A, dark: 0x99D8BA)
+            case .link: HomeColorRole.foreground.color(light: 0x2A7A86, dark: 0x8FD6E0)
+            case .settings: HomeColorRole.foreground.color(light: 0x976026, dark: 0xE7BE80)
+            case .updates, .neutral: HomeColorRole.foreground.color(light: 0x69778B, dark: 0xB7C5D9)
             }
         }
-    }
-
-    private static func color(_ light: UInt32, _ dark: UInt32) -> Color {
-        Color(uiColor: UIColor { traits in
-            let hex = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(
-                red: CGFloat((hex >> 16) & 0xFF) / 255,
-                green: CGFloat((hex >> 8) & 0xFF) / 255,
-                blue: CGFloat(hex & 0xFF) / 255,
-                alpha: 1
-            )
-        })
     }
 }
 
@@ -169,6 +157,7 @@ private struct PageFillingHomeCategoryGridLayout: Layout {
 /// Android `VcTile`(`VcHomeCategoryGrid`): 세로 2열, 가로 4열, 16pt 간격, 4:5 비율.
 /// 테두리 없이 큰 그림자와 위아래 밝기 기울기로 띄운다(`raised`).
 struct VisionCraftHomeCategoryGrid: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
     let categories: [VisionCraftHomeCategory]
     let columns: Int
     var minimumTitleSize: CGFloat = 0
@@ -199,7 +188,7 @@ struct VisionCraftHomeCategoryGrid: View {
                         systemImage: category.systemImage, customImage: category.customImage,
                         minimumTitleSize: minimumTitleSize, showsArtwork: category.showsArtwork)
                         .aspectRatio(4.0 / 5.0, contentMode: .fit)
-                        .visionCraftHomeSurface(outlined: false, raised: true)
+                        .visionCraftHomeSurface(outlined: homeColorIndex >= 0, raised: true)
                         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 }
             }
@@ -233,6 +222,7 @@ struct VisionCraftHomeCategoryGrid: View {
 }
 
 private struct VisionCraftLauncherPosterTile: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
     @Environment(\.visionCraftHomePressed) private var pressed
     @Environment(\.colorScheme) private var colorScheme
     let category: VisionCraftHomeCategory
@@ -261,10 +251,11 @@ private struct VisionCraftLauncherPosterTile: View {
                         let side = max(0, min(art.size.width * 0.52, art.size.height * 0.90))
                         Group {
                             if let artworkName = posterArtworkName {
-                                Image(decorative: artworkName).resizable()
+                                VisionCraftActionArtwork(name: artworkName, applyTone: false)
                             } else {
                                 Image(systemName: category.systemImage ?? "square.grid.3x3").resizable()
-                                    .foregroundStyle(iconTint)
+                                    .symbolRenderingMode(.monochrome)
+                                    .foregroundStyle(homeColorIndex >= 0 ? VisionCraftHomeUI.text : iconTint)
                             }
                         }
                         .scaledToFit()
@@ -285,6 +276,10 @@ private struct VisionCraftLauncherPosterTile: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             .background {
                 VisionCraftHomeUI.launcherPosterTile
+                if homeColorIndex >= 0 {
+                    LinearGradient(colors: [VisionCraftHomeUI.raisedTop, VisionCraftHomeUI.launcherPosterTile],
+                                   startPoint: .top, endPoint: .bottom)
+                }
                 if category.id == "camera" || category.id == "reading" {
                     Path { path in
                         path.move(to: CGPoint(x: size.width * 0.30, y: 0))
@@ -300,6 +295,10 @@ private struct VisionCraftLauncherPosterTile: View {
             }
         }
         .overlay {
+            if homeColorIndex >= 0 {
+                shape.strokeBorder(VisionCraftHomeUI.text, lineWidth: pressed ? 3 : 1)
+                    .allowsHitTesting(false)
+            }
             shape.fill(VisionCraftHomeUI.launcherPosterText.opacity(pressed ? 0.1 : 0))
                 .allowsHitTesting(false)
         }
@@ -308,17 +307,25 @@ private struct VisionCraftLauncherPosterTile: View {
     }
 }
 
-/// Displays borderless icons in their Rivo colors and applies the shared grade to other action art.
+/// Uses the same source artwork at every palette setting.
 struct VisionCraftActionArtwork: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
     let name: String
+    var applyTone = true
 
     var body: some View {
-        let appliesTone = name.hasPrefix("HomeAction") && !name.hasSuffix("NoOutline")
-        Image(decorative: name)
-            .resizable()
-            .scaledToFit()
-            .saturation(appliesTone ? 0.70 : 1)
-            .colorMultiply(appliesTone ? VisionCraftUI.fixedColor(0xF8F5EC) : .white)
+        let artwork = Image(decorative: name).resizable().scaledToFit()
+        if homeColorIndex >= 0 {
+            artwork.layerEffect(
+                ShaderLibrary.homeArtworkInk(.boundingRect, .color(VisionCraftHomeUI.text)),
+                maxSampleOffset: CGSize(width: 6, height: 6)
+            )
+        } else {
+            let appliesTone = applyTone && name.hasPrefix("HomeAction") && !name.hasSuffix("NoOutline")
+            artwork
+                .saturation(appliesTone ? 0.70 : 1)
+                .colorMultiply(appliesTone ? VisionCraftUI.fixedColor(0xF8F5EC) : .white)
+        }
     }
 }
 

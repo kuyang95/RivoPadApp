@@ -102,6 +102,7 @@ struct HomeView: View {
         }
         .tint(VisionCraftUI.primary)
         .background(homeBackground.ignoresSafeArea())
+        .homeColorPreference()
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             isHomeVisible = true
@@ -193,11 +194,11 @@ struct HomeView: View {
 
     private var homeCategories: [VisionCraftHomeCategory] {
         [
-            VisionCraftHomeCategory(id: "ai", title: "AI 대화", tone: .ai, artName: "HomeTileAIChat", description: "궁금한 내용을 AI에게 물어보세요.", posterAccentIndex: 0, items: chatActions),
+            VisionCraftHomeCategory(id: "ai", title: "AI 대화", tone: .ai, artName: "HomeTileAIChat", systemImage: "bubble.left.and.bubble.right", description: "궁금한 내용을 AI에게 물어보세요.", posterAccentIndex: 0, items: chatActions),
             // 카메라 기능은 홈에서 각각 선택해 들어간다.
-            VisionCraftHomeCategory(id: "camera", title: "카메라/이미지", tone: .camera, artName: "HomeTileCamera", description: "확대해서 보고, 글자와 이미지를 인식하세요.", posterAccentIndex: 1, items: categoryCameraActions),
-            VisionCraftHomeCategory(id: "reading", title: "텍스트/문서", tone: .reading, artName: "HomeTileReading", description: "글과 문서를 읽고 편집하세요.", posterAccentIndex: 2, items: readingActions.map(categoryMenuItem)),
-            VisionCraftHomeCategory(id: "link", title: "비전링크", tone: .link, artName: "HomeTilePhoneLink", description: "스마트폰과 VisionCraft를 함께 사용하세요.", posterAccentIndex: 3, items: connectionActions),
+            VisionCraftHomeCategory(id: "camera", title: "카메라/이미지", tone: .camera, artName: "HomeTileCamera", systemImage: "camera", description: "확대해서 보고, 글자와 이미지를 인식하세요.", posterAccentIndex: 1, items: categoryCameraActions),
+            VisionCraftHomeCategory(id: "reading", title: "텍스트/문서", tone: .reading, artName: "HomeTileReading", systemImage: "doc.text", description: "글과 문서를 읽고 편집하세요.", posterAccentIndex: 2, items: readingActions.map(categoryMenuItem)),
+            VisionCraftHomeCategory(id: "link", title: "비전링크", tone: .link, artName: "HomeTilePhoneLink", systemImage: "desktopcomputer", description: "스마트폰과 VisionCraft를 함께 사용하세요.", posterAccentIndex: 3, items: connectionActions),
         ] + (showsMedia ? [VisionCraftHomeCategory(id: "media", title: "미디어", tone: .link, artName: nil,
             systemImage: "globe", description: "listen.media_description", posterAccentIndex: 4, items: mediaActions(inCategory: true))] : [])
     }
@@ -801,6 +802,7 @@ struct HomeAllSettingsView: View {
             )
         }
         .tint(VisionCraftUI.primary)
+        .homeColorPreference()
         .toolbar(.hidden, for: .navigationBar)
         .visionCraftHandlesBackNavigation()
         .onAppear {
@@ -821,6 +823,7 @@ struct HomeAllSettingsView: View {
 /// Android `HomeSettingsContent`: 목록형 홈과 전체 설정 화면이 같이 쓰는 설정 그룹.
 /// 그룹은 VcPanel, 값은 VcValueButton → VcOptionDialog, 켜고 끄는 항목은 VcSwitchRow.
 struct HomeSettingsPanel: View {
+    @AppStorage(LocalDocumentColorTheme.homePreferenceKey) private var homeColorID = LocalDocumentColorTheme.defaultHomeID
     @AppStorage(AppLauncherMode.storageKey) private var launcherModeRaw = AppLauncherMode.standard.rawValue
     @AppStorage(AppLauncherMode.mediaKey) private var showsMedia = true
     @ObservedObject private var settings = AppSettingsStore.shared
@@ -919,6 +922,11 @@ struct HomeSettingsPanel: View {
                     action: { selectionDialog = .launcher })
                 VisionCraftSettingSwitchTile(label: "미디어 표시",
                     hint: "목록형과 카테고리형 홈에 미디어를 표시합니다.", isOn: $showsMedia)
+                VisionCraftColorSettingTile(
+                    label: "공통 색 조합",
+                    theme: LocalDocumentColorTheme.homeTheme(id: homeColorID),
+                    action: { selectionDialog = .homeColors }
+                )
                 VisionCraftSettingValueTile(
                     label: "앱 테마",
                     value: AppLocalization.string(settings.appTheme.title),
@@ -960,13 +968,6 @@ struct HomeSettingsPanel: View {
                     isOn:
                         $settings.rivoQuickMenuExpanded
                 )
-                VisionCraftColorSettingTile(
-                    label: "리모컨 조작 메뉴 색 조합",
-                    theme: LocalDocumentColorTheme.theme(at: settings.rivoQuickMenuColorIndex),
-                    action: {
-                        selectionDialog = .quickMenuColor
-                    }
-                )
             }
         }
     }
@@ -990,13 +991,6 @@ struct HomeSettingsPanel: View {
                         selectionDialog = .documentLineHeight
                     }
                 )
-                VisionCraftColorSettingTile(
-                    label: "텍스트뷰어 색 조합",
-                    theme: LocalDocumentColorTheme.theme(at: documentAppearance.colorIndex),
-                    action: {
-                        selectionDialog = .documentColor
-                    }
-                )
             }
         }
     }
@@ -1005,6 +999,7 @@ struct HomeSettingsPanel: View {
 /// 설정 값 고르기 다이얼로그(Android `HomeSettingsDialogs`): `VcOptionDialog` 한 벌.
 /// 색 조합은 각 줄을 그 색으로 칠하고 "가 나 다 라" 미리보기, 글꼴은 그 글꼴로 이름을 보여 준다.
 struct HomeSettingsDialogs: View {
+    @AppStorage(LocalDocumentColorTheme.homePreferenceKey) private var homeColorID = LocalDocumentColorTheme.defaultHomeID
     @EnvironmentObject private var appRouter: AppRouter
     @AppStorage(AppLauncherMode.storageKey) private var launcherModeRaw = AppLauncherMode.standard.rawValue
     @ObservedObject private var settings = AppSettingsStore.shared
@@ -1094,6 +1089,8 @@ struct HomeSettingsDialogs: View {
         for dialog: HomeSelectionDialog
     ) -> String {
         switch dialog {
+        case .homeColors:
+            return LocalDocumentColorTheme.homeTheme(id: homeColorID)?.paletteID ?? LocalDocumentColorTheme.defaultHomeID
         case .appTheme:
             return settings.appTheme.rawValue
         case .speechRate:
@@ -1104,10 +1101,6 @@ struct HomeSettingsDialogs: View {
             return String(documentAppearance.fontLevel)
         case .documentLineHeight:
             return String(documentAppearance.lineHeightLevel)
-        case .documentColor:
-            return String(documentAppearance.colorIndex)
-        case .quickMenuColor:
-            return String(settings.rivoQuickMenuColorIndex)
         case .launcher:
             return launcherModeRaw
         case .homeLayout:
@@ -1120,6 +1113,8 @@ struct HomeSettingsDialogs: View {
         for dialog: HomeSelectionDialog
     ) {
         switch dialog {
+        case .homeColors:
+            homeColorID = option.id
         case .appTheme:
             if let value = AppThemeMode(rawValue: option.id) {
                 settings.appTheme = value
@@ -1139,14 +1134,6 @@ struct HomeSettingsDialogs: View {
         case .documentLineHeight:
             if let value = Int(option.id) {
                 documentAppearance.lineHeightLevel = value
-            }
-        case .documentColor:
-            if let value = Int(option.id) {
-                documentAppearance.colorIndex = value
-            }
-        case .quickMenuColor:
-            if let value = Int(option.id) {
-                settings.rivoQuickMenuColorIndex = value
             }
         case .launcher:
             if let value = AppLauncherMode(rawValue: option.id) {
@@ -1281,12 +1268,11 @@ nonisolated enum HomeTextSourcePolicy {
 
 enum HomeSelectionDialog: String, Identifiable {
     case appTheme
+    case homeColors
     case speechRate
     case language
     case documentFontLevel
     case documentLineHeight
-    case documentColor
-    case quickMenuColor
     case homeLayout
     case launcher
 
@@ -1295,11 +1281,13 @@ enum HomeSelectionDialog: String, Identifiable {
     }
 
     var isColorDialog: Bool {
-        self == .documentColor || self == .quickMenuColor
+        self == .homeColors
     }
 
     var title: String {
         switch self {
+        case .homeColors:
+            return "공통 색 조합"
         case .appTheme:
             return "앱 테마"
         case .speechRate:
@@ -1310,10 +1298,6 @@ enum HomeSelectionDialog: String, Identifiable {
             return "텍스트뷰어 글씨 크기"
         case .documentLineHeight:
             return "텍스트뷰어 줄 간격"
-        case .documentColor:
-            return "텍스트뷰어 색 조합"
-        case .quickMenuColor:
-            return "리모컨 조작 메뉴 색 조합"
         case .launcher:
             return "런처 변경"
         case .homeLayout:
@@ -1323,6 +1307,16 @@ enum HomeSelectionDialog: String, Identifiable {
 
     var options: [VisionCraftSelectionOption] {
         switch self {
+        case .homeColors:
+            return [VisionCraftSelectionOption(id: LocalDocumentColorTheme.defaultHomeID, title: AppLocalization.string("기본 색상"))]
+                + LocalDocumentColorTheme.all.map { theme in
+                    VisionCraftSelectionOption(
+                        id: theme.paletteID,
+                        title: "가 나 다 라",
+                        swatch: VisionCraftSelectionSwatch(theme: theme),
+                        accessibilityLabel: theme.displayName
+                    )
+                }
         case .appTheme:
             return AppThemeMode.allCases.map {
                 VisionCraftSelectionOption(id: $0.rawValue, title: AppLocalization.string($0.title))
@@ -1350,19 +1344,6 @@ enum HomeSelectionDialog: String, Identifiable {
                     title: "\($0)"
                 )
             }
-        case .documentColor,
-             .quickMenuColor:
-            // Android `ColorSetSelectorDialog`: 줄마다 그 색 조합으로 "가 나 다 라", 읽기는 색 이름.
-            return LocalDocumentColorTheme.all
-                .enumerated()
-                .map { index, theme in
-                    VisionCraftSelectionOption(
-                        id: String(index),
-                        title: "가 나 다 라",
-                        swatch: VisionCraftSelectionSwatch(theme: theme),
-                        accessibilityLabel: theme.displayName
-                    )
-                }
         case .launcher:
             return AppLauncherMode.allCases.map { VisionCraftSelectionOption(id: $0.rawValue, title: AppLocalization.string($0.title)) }
         case .homeLayout:

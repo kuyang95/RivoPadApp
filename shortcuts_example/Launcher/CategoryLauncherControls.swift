@@ -13,6 +13,7 @@ private struct CategoryLauncherShortcutPressStyle: ButtonStyle {
 }
 
 struct CategoryLauncherShortcuts: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
     let shortcuts: [VisionCraftActionItem]
     let artworkName: (String) -> String?
     let cellWidth: CGFloat
@@ -23,7 +24,7 @@ struct CategoryLauncherShortcuts: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let rule = Color(visionCraftHex: colorScheme == .dark ? 0x54685D : 0xAEB8A9)
+        let rule = homeColorIndex >= 0 ? VisionCraftHomeUI.text : Color(visionCraftHex: colorScheme == .dark ? 0x54685D : 0xAEB8A9)
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 0), GridItem(.flexible(), spacing: 0)], spacing: 0) {
             ForEach(Array(shortcuts.enumerated()), id: \.element.id) { index, item in
                 CategoryLauncherShortcutButton(item: item, artName: artworkName(item.id),
@@ -49,6 +50,7 @@ private func categoryLauncherTileShape(cellSide: CGFloat) -> RoundedRectangle {
 }
 
 struct CategoryLauncherTools: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
     @Environment(\.colorScheme) private var colorScheme
     let cellSide: CGFloat
     let onAllApps: () -> Void
@@ -58,8 +60,8 @@ struct CategoryLauncherTools: View {
     var body: some View {
         let shape = categoryLauncherTileShape(cellSide: cellSide)
         let dark = colorScheme == .dark
-        let fill = dark ? VisionCraftHomeUI.launcherPosterTile : Color(visionCraftHex: 0xF4F5ED)
-        let outline = dark ? VisionCraftHomeUI.launcherPosterText.opacity(0.58) : Color(visionCraftHex: 0x768577)
+        let fill = homeColorIndex >= 0 || dark ? VisionCraftHomeUI.launcherPosterTile : Color(visionCraftHex: 0xF4F5ED)
+        let outline = homeColorIndex >= 0 ? VisionCraftHomeUI.text : dark ? VisionCraftHomeUI.launcherPosterText.opacity(0.58) : Color(visionCraftHex: 0x768577)
         HStack(spacing: 8) {
             CategoryLauncherShortcutButton(
                 item: VisionCraftActionItem(id: "all-apps", icon: "square.grid.3x3.fill", title: "전체 앱·기능",
@@ -76,7 +78,7 @@ struct CategoryLauncherTools: View {
             ZStack {
                 shape.strokeBorder(outline, lineWidth: 1.5)
                 Rectangle()
-                    .fill(dark ? VisionCraftHomeUI.launcherPosterOutline : Color(visionCraftHex: 0x93A193))
+                    .fill(homeColorIndex >= 0 || dark ? VisionCraftHomeUI.launcherPosterOutline : Color(visionCraftHex: 0x93A193))
                     .frame(width: 1, height: 28)
             }
             .allowsHitTesting(false)
@@ -87,6 +89,7 @@ struct CategoryLauncherTools: View {
 }
 
 private struct CategoryLauncherShortcutButton: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
     let item: VisionCraftActionItem
     let artName: String?
     var cellSize: CGSize? = nil
@@ -113,7 +116,20 @@ private struct CategoryLauncherShortcutButton: View {
                     .padding(.top, cellSize.height * 0.10)
                     .frame(width: cellSize.width, height: cellSize.height, alignment: .topLeading)
                     .background(alignment: .bottomTrailing) {
-                        if let artName {
+                        if homeColorIndex >= 0 {
+                            Group {
+                                if let artName {
+                                    VisionCraftActionArtwork(name: artName, applyTone: false)
+                                } else {
+                                    Image(systemName: item.icon).resizable().scaledToFit()
+                                        .symbolRenderingMode(.monochrome)
+                                }
+                            }
+                                .frame(width: cellSide * 0.39, height: cellSize.height * 0.36)
+                                .padding(.trailing, cellSide * 0.06)
+                                .padding(.bottom, cellSize.height * 0.04)
+                                .accessibilityHidden(true)
+                        } else if let artName {
                             Image(decorative: artName).resizable().scaledToFit()
                                 .frame(width: cellSide * 0.57, height: cellSide * 0.57)
                                 .opacity(0.33)

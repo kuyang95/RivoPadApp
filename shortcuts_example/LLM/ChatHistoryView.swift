@@ -132,6 +132,7 @@ struct ChatHistoryView: View {
                 spacing: 16
             ) {
                 AIRecentHistorySection(showEmptyMessage: !isLoading && conversations.isEmpty && errorDescription == nil)
+                    .foregroundStyle(VisionCraftUI.primaryText)
                 if isLoading { loadingState }
                 ForEach(
                     conversations

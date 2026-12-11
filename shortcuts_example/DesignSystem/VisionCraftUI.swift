@@ -4,28 +4,28 @@ import UIKit
 enum VisionCraftUI {
     // Android VisionCraft soft UI tokens. Ink is used for navigation and
     // confirmation; the orange accent marks an action that performs work.
-    static let primary = adaptiveColor(light: 0x283546, dark: 0xF0F4FA)
-    static let accent = adaptiveColor(light: 0xC0521B, dark: 0xFFA05C)
-    static let onAccent = adaptiveColor(light: 0xFFFFFF, dark: 0x000000)
-    static let background = adaptiveColor(light: 0xFFFFFF, dark: 0x000000)
-    static let surface = adaptiveColor(light: 0xFAFAFA, dark: 0x171717)
-    static let surfaceVariant = adaptiveColor(light: 0xF0F2F5, dark: 0x2B2B2B)
-    static let outline = adaptiveColor(light: 0x536176, dark: 0xBBC6D7)
+    static let primary = HomeColorRole.foreground.color(light: 0x283546, dark: 0xF0F4FA)
+    static let accent = HomeColorRole.foreground.color(light: 0xC0521B, dark: 0xFFA05C)
+    static let onAccent = HomeColorRole.background.color(light: 0xFFFFFF, dark: 0x000000)
+    static let background = HomeColorRole.background.color(light: 0xFFFFFF, dark: 0x000000)
+    static let surface = HomeColorRole.background.color(light: 0xFAFAFA, dark: 0x171717)
+    static let surfaceVariant = HomeColorRole.background.color(light: 0xF0F2F5, dark: 0x2B2B2B)
+    static let outline = HomeColorRole.foreground.color(light: 0x536176, dark: 0xBBC6D7)
     static let primaryText = primary
-    static let secondaryText = outline
-    static let icon = adaptiveColor(light: 0x526580, dark: 0xC9D5E7)
-    static let linkBlue = adaptiveColor(light: 0x356AA8, dark: 0x9EC5FF)
-    static let success = adaptiveColor(light: 0x247548, dark: 0x83D4A1)
-    static let warning = adaptiveColor(light: 0x8B6517, dark: 0xE8C978)
+    static let secondaryText = HomeColorRole.hint.color(light: 0x536176, dark: 0xBBC6D7)
+    static let icon = HomeColorRole.foreground.color(light: 0x526580, dark: 0xC9D5E7)
+    static let linkBlue = HomeColorRole.foreground.color(light: 0x356AA8, dark: 0x9EC5FF)
+    static let success = HomeColorRole.foreground.color(light: 0x247548, dark: 0x83D4A1)
+    static let warning = HomeColorRole.foreground.color(light: 0x8B6517, dark: 0xE8C978)
     /// Android `vc_error` / `VCColors.Error`. 오류·중지 상태에만 쓴다.
-    static let error = adaptiveColor(light: 0xCF6679, dark: 0xCF6679)
+    static let error = HomeColorRole.foreground.color(light: 0xCF6679, dark: 0xCF6679)
     /// Android `vc_chat_text_disabled`: 입력칸 안내 글자(입력칸 위 4.6:1).
-    static let inputPlaceholder = adaptiveColor(light: 0x616E7F, dark: 0x8A97A8)
+    static let inputPlaceholder = HomeColorRole.hint.color(light: 0x616E7F, dark: 0x8A97A8)
     /// Android `vc_soft_overlay`: 안내 띠. 글자색 88%, 글자는 배경색.
-    static let overlay = adaptiveColor(light: 0x283546, dark: 0xF0F4FA).opacity(0.88)
+    static let overlay = HomeColorRole.foreground.color(light: 0x283546, dark: 0xF0F4FA).opacity(0.88)
     /// Android `vc_link_success` / `vc_link_warning`: 비전링크 연결 상태 전용.
-    static let linkSuccess = adaptiveColor(light: 0x28765A, dark: 0x99D8BA)
-    static let linkWarning = adaptiveColor(light: 0x976026, dark: 0xE7BE80)
+    static let linkSuccess = HomeColorRole.foreground.color(light: 0x28765A, dark: 0x99D8BA)
+    static let linkWarning = HomeColorRole.foreground.color(light: 0x976026, dark: 0xE7BE80)
 
     /// 접근성 계약: 누를 수 있는 것은 48pt 이상.
     static let minTouchTarget: CGFloat = 48
@@ -42,21 +42,6 @@ enum VisionCraftUI {
     /// 테마를 따르지 않는 고정색(카메라 미리보기 위 버튼).
     static func fixedColor(_ hex: UInt32) -> Color {
         Color(uiColor: UIColor(hex: hex))
-    }
-
-    private static func adaptiveColor(
-        light: UInt32,
-        dark: UInt32
-    ) -> Color {
-        Color(
-            uiColor: UIColor { traits in
-                UIColor(
-                    hex: traits.userInterfaceStyle == .dark
-                        ? dark
-                        : light
-                )
-            }
-        )
     }
 }
 

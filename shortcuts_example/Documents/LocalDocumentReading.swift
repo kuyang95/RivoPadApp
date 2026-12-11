@@ -139,6 +139,10 @@ final class LocalDocumentAppearanceStore {
         self.legacyKey = legacyKey
     }
 
+    var hasSavedAppearance: Bool {
+        decode(forKey: key) != nil || decode(forKey: legacyKey) != nil
+    }
+
     func load() -> LocalDocumentAppearance {
         if let current = decode(forKey: key) {
             return current.normalized()
@@ -314,6 +318,7 @@ nonisolated struct LocalDocumentColorTheme:
             backgroundHex: 0x1C1C1C,
             foregroundHex: 0xFFA500
         ),
+        Self(name: "검은 바탕에 노란 글씨", backgroundHex: 0x000000, foregroundHex: 0xFFFF00),
     ]
 }
 

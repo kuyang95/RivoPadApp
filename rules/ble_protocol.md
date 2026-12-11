@@ -1,6 +1,6 @@
 # BLE 프로토콜 (Rivo 리모컨)
 
-점검일 2026-12-10 · 기준 코드 `f2f5e97a`+작업 트리 (빠른 메뉴와 리모컨 입력 대조)
+점검일: 2026-12-11 · 기준 코드: `e71174e1`+작업 트리 (홈·텍스트뷰어·리모컨 메뉴 공통 색 조합) · 이전 점검일 2026-12-10 · 기준 코드 `f2f5e97a`+작업 트리 (빠른 메뉴와 리모컨 입력 대조)
 
 iPad 앱은 BLE 페리페럴 **Rivo Three / Rivo Mini** 키패드의 버튼 입력을 받아 앱 내부 기능을 조작한다. 구현은 `shortcuts_example/RivoRemote/`. Android 와 같은 펌웨어 프로토콜.
 
@@ -103,7 +103,7 @@ notify (6E400003) → RivoPacketAssembler → RivoRemotePacketParser.parse → R
 | 0 | 메뉴 닫고 `.home` |
 | * | 상위 페이지로 (`goBackInMenu`) |
 
-페이지 `RivoQuickMenuPage`: `home, tools, appDisplay, widgets, camera, cameraContrast, text, publication`. 목적지 `RivoQuickDestination`: `aiChat, aiChatHistory, reader, translation, magnifier, liveTextReader, imageDescription, scanner, textSource, settings, remoteSettings`. 메뉴 펼침/색상은 `settings.rivoQuickMenuExpanded.v1` / `settings.rivoQuickMenuColorIndex.v1`.
+페이지 `RivoQuickMenuPage`: `home, tools, appDisplay, widgets, camera, cameraContrast, text, publication`. 목적지 `RivoQuickDestination`: `aiChat, aiChatHistory, reader, translation, magnifier, liveTextReader, imageDescription, scanner, textSource, settings, remoteSettings`. 메뉴 펼침은 `settings.rivoQuickMenuExpanded.v1`에 저장한다. 텍스트뷰어의 리모컨 이전·다음·원래 색·반전 조작은 홈·설정과 리모컨 조작 메뉴도 사용하는 공통 색 조합을 갱신한다.
 
 홈 메뉴는 음성 명령, 도구, 카메라, 앱 화면, 위젯 순이다. 첫 항목에서 5를 누르면 메뉴를 닫고 음성 명령을 시작한다. 독서 메뉴의 첫 항목은 재생·일시 정지다.
 

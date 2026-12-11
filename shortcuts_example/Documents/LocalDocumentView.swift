@@ -353,6 +353,7 @@ private enum ImageTextImportError: LocalizedError {
 }
 
 struct LocalDocumentView: View {
+    @AppStorage(LocalDocumentColorTheme.homePreferenceKey) private var homeColorID = LocalDocumentColorTheme.defaultHomeID
     private enum DisplayMode: String, CaseIterable, Identifiable {
         case original = "원본"
         case text = "텍스트"
@@ -1392,7 +1393,8 @@ struct LocalDocumentView: View {
                     Picker(
                         "색상 조합",
                         selection:
-                            $appearance.colorIndex
+                            Binding(get: { LocalDocumentColorTheme.sharedIndex(for: homeColorID) },
+                                    set: { homeColorID = LocalDocumentColorTheme.all[$0].paletteID })
                     ) {
                         ForEach(
                             Array(
@@ -1561,13 +1563,7 @@ struct LocalDocumentView: View {
 
     private var documentTheme:
         LocalDocumentColorTheme {
-        let themes =
-            LocalDocumentColorTheme.all
-        let index = min(
-            max(appearance.colorIndex, 0),
-            themes.count - 1
-        )
-        return themes[index]
+        LocalDocumentColorTheme.all[LocalDocumentColorTheme.sharedIndex(for: homeColorID)]
     }
 
     private var documentBackground: Color {
@@ -1687,11 +1683,14 @@ struct LocalDocumentView: View {
 
         displayMode = .text
         isEditing = false
-        if let updated =
-                action.updatedAppearance(
-                    from: appearance
-                ) {
-            appearance = updated
+        var source = appearance
+        if action.changesColor { source.colorIndex = LocalDocumentColorTheme.sharedIndex(for: homeColorID) }
+        if let updated = action.updatedAppearance(from: source) {
+            if action.changesColor {
+                homeColorID = LocalDocumentColorTheme.all[updated.colorIndex].paletteID
+            } else {
+                appearance = updated
+            }
             switch action {
             case .decreaseFont,
                  .defaultFont,

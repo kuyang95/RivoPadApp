@@ -161,6 +161,7 @@ private enum NewDocumentKind: String, Identifiable {
 }
 
 struct DocumentLibraryView: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
     @EnvironmentObject private var appRouter:
         AppRouter
     @StateObject private var viewModel:
@@ -232,6 +233,7 @@ struct DocumentLibraryView: View {
                     "새 Excel, Word, 한글 문서를 만들거나 기존 문서를 불러올 수 있습니다."
                 )
             }
+            .listRowBackground(homeColorIndex >= 0 ? VisionCraftUI.surface : nil)
 
             if !viewModel.recentDocuments.isEmpty {
                 Section {
@@ -256,13 +258,14 @@ struct DocumentLibraryView: View {
                         "처음 선택한 원본 파일을 다시 열며, 지원되는 수정 내용은 원본에 저장합니다."
                     )
                 }
+                .listRowBackground(homeColorIndex >= 0 ? VisionCraftUI.surface : nil)
             }
 
             if viewModel.appFolderURL != nil {
                 Section {
                     if viewModel.appFolderDocuments.isEmpty {
                         Text("아직 앱 문서 폴더에 문서가 없습니다.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(homeColorIndex >= 0 ? AnyShapeStyle(VisionCraftUI.secondaryText) : AnyShapeStyle(.secondary))
                     } else {
                         ForEach(
                             viewModel.appFolderDocuments
@@ -287,8 +290,10 @@ struct DocumentLibraryView: View {
                         )
                     }
                 }
+                .listRowBackground(homeColorIndex >= 0 ? VisionCraftUI.surface : nil)
             }
         }
+        .foregroundStyle(homeColorIndex >= 0 ? AnyShapeStyle(VisionCraftUI.primaryText) : AnyShapeStyle(.primary))
         .listStyle(.insetGrouped)
         .visionCraftListScreen()
         .navigationTitle("문서 작업")
@@ -516,11 +521,11 @@ struct DocumentLibraryView: View {
                     spacing: 4
                 ) {
                     Text(item.name)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(homeColorIndex >= 0 ? AnyShapeStyle(VisionCraftUI.primaryText) : AnyShapeStyle(.primary))
                         .lineLimit(2)
                     Text(appFolderSubtitle(item))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(homeColorIndex >= 0 ? AnyShapeStyle(VisionCraftUI.secondaryText) : AnyShapeStyle(.secondary))
                         .lineLimit(1)
                 }
                 Spacer()
@@ -535,7 +540,7 @@ struct DocumentLibraryView: View {
                             .day()
                     )
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(homeColorIndex >= 0 ? AnyShapeStyle(VisionCraftUI.secondaryText) : AnyShapeStyle(.secondary))
                 }
             }
             .contentShape(Rectangle())
@@ -558,12 +563,12 @@ struct DocumentLibraryView: View {
                 : pathExtension.uppercased()
         )
         .font(.caption.bold())
-        .foregroundStyle(.white)
+        .foregroundStyle(homeColorIndex >= 0 ? VisionCraftUI.background : .white)
         .fixedSize(horizontal: true, vertical: true)
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .frame(minWidth: 52, minHeight: 42)
-        .background(Color.indigo)
+        .background(homeColorIndex >= 0 ? VisionCraftUI.primaryText : Color.indigo)
         .clipShape(
             RoundedRectangle(
                 cornerRadius: 9,
@@ -588,11 +593,11 @@ struct DocumentLibraryView: View {
                     spacing: 4
                 ) {
                     Text(item.displayName)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(homeColorIndex >= 0 ? AnyShapeStyle(VisionCraftUI.primaryText) : AnyShapeStyle(.primary))
                         .lineLimit(2)
                     Text(item.locationName)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(homeColorIndex >= 0 ? AnyShapeStyle(VisionCraftUI.secondaryText) : AnyShapeStyle(.secondary))
                         .lineLimit(1)
                 }
                 Spacer()
@@ -604,7 +609,7 @@ struct DocumentLibraryView: View {
                         .day()
                 )
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(homeColorIndex >= 0 ? AnyShapeStyle(VisionCraftUI.secondaryText) : AnyShapeStyle(.secondary))
             }
             .contentShape(Rectangle())
         }

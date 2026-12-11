@@ -16,6 +16,7 @@ struct TextEditorViewerView: View {
     private let initialImage: UIImage?
     private let appearanceStore: LocalDocumentAppearanceStore
 
+    @AppStorage(LocalDocumentColorTheme.homePreferenceKey) private var homeColorID = LocalDocumentColorTheme.defaultHomeID
     @State private var appearance: LocalDocumentAppearance
     @State private var isEditing = false
     @State private var isReading = false
@@ -103,6 +104,7 @@ struct TextEditorViewerView: View {
                     hasText: hasText,
                     isEditing: $isEditing,
                     appearance: $appearance,
+                    editorThemeName: editorTheme.displayName,
                     editorBackground: editorBackground,
                     editorForeground: editorForeground,
                     onDismiss: {
@@ -152,6 +154,7 @@ struct TextEditorViewerView: View {
         .task {
             await loadInitialContentIfNeeded()
         }
+        .homeColorPreference()
         .onDisappear {
             stopReading()
         }
@@ -381,7 +384,7 @@ struct TextEditorViewerView: View {
         let tiles = zip(items, artNames).map { item, artName in
             VisionCraftHomeCategory(
                 id: item.id, title: item.title, tone: .reading,
-                artName: artName, items: [item]
+                artName: artName, systemImage: item.icon, items: [item]
             )
         }
         return GeometryReader { geometry in
@@ -483,9 +486,9 @@ struct TextEditorViewerView: View {
 
         if isColorDialogPresented {
             TextEditorColorDialog(
-                selectedIndex: appearance.colorIndex,
+                selectedIndex: editorColorIndex,
                 onSelect: { index in
-                    appearance.colorIndex = index
+                    homeColorID = LocalDocumentColorTheme.all[index].paletteID
                     isColorDialogPresented = false
                 },
                 onDismiss: {
@@ -523,12 +526,11 @@ struct TextEditorViewerView: View {
             .isEmpty
     }
 
-    private var editorTheme: LocalDocumentColorTheme {
-        let themes = LocalDocumentColorTheme.all
-        return themes[
-            min(max(appearance.colorIndex, 0), themes.count - 1)
-        ]
+    private var editorColorIndex: Int {
+        LocalDocumentColorTheme.sharedIndex(for: homeColorID)
     }
+
+    private var editorTheme: LocalDocumentColorTheme { LocalDocumentColorTheme.all[editorColorIndex] }
 
     private var editorBackground: Color {
         Color(textEditorRGBHex: editorTheme.backgroundHex)
@@ -741,8 +743,14 @@ struct TextEditorViewerView: View {
             return
         }
         isEditing = false
-        if let updated = action.updatedAppearance(from: appearance) {
-            appearance = updated
+        var source = appearance
+        if action.changesColor { source.colorIndex = editorColorIndex }
+        if let updated = action.updatedAppearance(from: source) {
+            if action.changesColor {
+                homeColorID = LocalDocumentColorTheme.all[updated.colorIndex].paletteID
+            } else {
+                appearance = updated
+            }
             return
         }
 
@@ -799,6 +807,9 @@ struct TextEditorViewerView: View {
 }
 
 private struct TextEditorCanvas: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
+    private var hint: Color { homeColorIndex >= 0 ? VisionCraftUI.inputPlaceholder : foreground }
+
     @Binding var text: String
     let isEditing: Bool
     let appearance: LocalDocumentAppearance
@@ -870,7 +881,7 @@ private struct TextEditorCanvas: View {
                 if text.isEmpty {
                     Text(AppLocalization.string("여기에 텍스트를 입력하세요."))
                         .font(.system(size: fontSize))
-                        .foregroundStyle(foreground.opacity(0.58))
+                        .foregroundStyle(hint)
                         .padding(.horizontal, 32)
                         .padding(.vertical, 30)
                         .allowsHitTesting(false)
@@ -897,7 +908,7 @@ private struct TextEditorCanvas: View {
                                     "여기에 텍스트를 입력하세요."
                                 )
                             )
-                            .foregroundStyle(foreground.opacity(0.58))
+                            .foregroundStyle(hint)
                         } else {
                             ForEach(lines) { line in
                                 Text(line.text.isEmpty ? " " : line.text)
@@ -942,7 +953,8 @@ private struct TextEditorCanvas: View {
         if isEditing {
             TextField(
                 AppLocalization.string("여기에 텍스트를 입력하세요."),
-                text: $text
+                text: $text,
+                prompt: homeColorIndex >= 0 ? Text(AppLocalization.string("여기에 텍스트를 입력하세요.")).foregroundColor(hint) : nil
             )
             .textFieldStyle(.plain)
             .font(.system(size: fontSize))
@@ -964,11 +976,7 @@ private struct TextEditorCanvas: View {
                         Text(chunks[index])
                             .font(.system(size: fontSize))
                             .lineSpacing(lineSpacing)
-                            .foregroundStyle(
-                                text.isEmpty
-                                    ? foreground.opacity(0.58)
-                                    : foreground
-                            )
+                            .foregroundStyle(text.isEmpty ? hint : foreground)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                     }
@@ -993,6 +1001,7 @@ private struct TextEditorMenuOverlay: View {
     let hasText: Bool
     @Binding var isEditing: Bool
     @Binding var appearance: LocalDocumentAppearance
+    let editorThemeName: String
     let editorBackground: Color
     let editorForeground: Color
     let onDismiss: () -> Void
@@ -1208,13 +1217,6 @@ private struct TextEditorMenuOverlay: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
         }
-    }
-
-    private var editorThemeName: String {
-        let themes = LocalDocumentColorTheme.all
-        return themes[
-            min(max(appearance.colorIndex, 0), themes.count - 1)
-        ].displayName
     }
 
     /// Android `MenuSection`: small secondary heading (titleSmall).

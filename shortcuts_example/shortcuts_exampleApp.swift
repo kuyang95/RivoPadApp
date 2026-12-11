@@ -103,6 +103,7 @@ struct shortcuts_exampleApp: App {
                             )
                         case .chatHistory:
                             ChatHistoryView()
+                                .homeColorPreference()
                         case .aiDocument:
                             AIDocumentSelectionView()
                         case .localChat(let conversationID):
@@ -326,6 +327,7 @@ struct shortcuts_exampleApp: App {
                             }
                         case .documentLibrary:
                             DocumentLibraryView()
+                                .homeColorPreference()
                         case .localDocument(let fileURL):
                             Group {
                                 let pathExtension = fileURL

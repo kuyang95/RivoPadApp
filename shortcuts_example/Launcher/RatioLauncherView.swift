@@ -3,10 +3,10 @@ import UIKit
 import PhotosUI
 
 private enum RatioStyle {
-    static let background = VisionCraftUI.fixedColor(0x101010)
-    static let surface = VisionCraftUI.fixedColor(0x262626)
-    static let text = VisionCraftUI.fixedColor(0xF5F5F2)
-    static let accent = VisionCraftUI.fixedColor(0xF3F565)
+    static let background = HomeColorRole.background.color(light: 0x101010, dark: 0x101010)
+    static let surface = HomeColorRole.background.color(light: 0x262626, dark: 0x262626)
+    static let text = HomeColorRole.foreground.color(light: 0xF5F5F2, dark: 0xF5F5F2)
+    static let accent = HomeColorRole.foreground.color(light: 0xF3F565, dark: 0xF3F565)
 }
 
 private struct RatioEditorSelection: Identifiable {
@@ -105,7 +105,9 @@ struct RatioLauncherView: View {
     @FocusState private var searchFocused: Bool
 
     // All home pages use one visual style while preserving saved widget identities.
-    private var homeExperience: RatioExperience { .init() }
+    private var homeExperience: RatioExperience {
+        RatioExperience(homeSwatch: homePair.map(VisionCraftSelectionSwatch.init(theme:)))
+    }
     private var lightHome: Bool { appColorScheme == .light }
     private var widgetWallpaperDark: Bool? {
         guard !categoryStyle else { return nil }
@@ -122,7 +124,14 @@ struct RatioLauncherView: View {
         ["app_settings", "settings", "settings_design", "settings_links"].contains(page)
     }
 
+    @AppStorage(LocalDocumentColorTheme.homePreferenceKey) private var homeColorID = LocalDocumentColorTheme.defaultHomeID
+    private var homePair: LocalDocumentColorTheme? {
+        guard widgetWallpaperDark == nil else { return nil }
+        return LocalDocumentColorTheme.homeTheme(id: homeColorID)
+    }
+
     private var launcherBackground: Color {
+        if homePair != nil && widgetWallpaperDark == nil { return VisionCraftHomeUI.background }
         if categoryStyle || isSettingsPage { return VisionCraftHomeUI.background }
         return switch page {
         case "home": widgetWallpaperDark == nil
@@ -212,7 +221,7 @@ struct RatioLauncherView: View {
                     including: page == "home" && !searchMode && !categoryStyle ? .gesture : .none)
             if let dark = widgetWallpaperDark {
                 RatioWidgetWallpaper(dark: dark)
-            } else if page == "home" && !categoryStyle {
+            } else if page == "home" && !categoryStyle && homePair == nil {
                 RatioWidgetWallpaper(dark: !lightHome, home: true)
             }
             if page == "app_settings" {
@@ -288,6 +297,7 @@ struct RatioLauncherView: View {
         // Keep the dark launcher controls local so the tiles can read the app's color scheme.
         .environment(\.colorScheme, isSettingsPage || categoryStyle ? appColorScheme : .dark)
         .buttonStyle(.plain)
+        .homeColorPreference(enabled: widgetWallpaperDark == nil)
         .toolbar(.hidden, for: .navigationBar)
         .visionCraftHandlesBackNavigation()
         .navigationDestination(isPresented: $showsBrowser) { AccessibleWebBrowserView(initialQuery: browserQuery, newsArticle: browserNewsArticle) }
@@ -395,7 +405,7 @@ struct RatioLauncherView: View {
         let ink = homeExperience.ink
         return HStack(spacing: 4) {
             Image(systemName: "magnifyingglass").font(.system(size: 28)).padding(.trailing, 8).accessibilityHidden(true)
-            TextField("앱과 기능 검색", text: $query, prompt: Text("앱과 기능 검색").foregroundStyle(ink))
+            TextField("앱과 기능 검색", text: $query, prompt: Text("앱과 기능 검색").foregroundStyle(homePair == nil ? ink : VisionCraftUI.inputPlaceholder))
                 .visionCraftAndroidText(20 * sqrt(CGFloat(searchWidget.columns * searchWidget.rows) / 4)).focused($searchFocused)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .submitLabel(.search).onSubmit { submit() }
@@ -404,7 +414,7 @@ struct RatioLauncherView: View {
                 Button(action: submit) {
                     Image(systemName: "arrow.up").font(.system(size: max(24, 28 * sqrt(CGFloat(searchWidget.columns * searchWidget.rows) / 4))))
                         .frame(width: 52, height: 52)
-                        .foregroundStyle(homeExperience.ink)
+                        .foregroundStyle(homePair == nil ? homeExperience.ink : homeExperience.background)
                         .background(homeExperience.accent, in: Circle())
                         .overlay(Circle().stroke(ink, lineWidth: 1))
                 }.accessibilityLabel("검색어 전송").disabled(busy || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -590,7 +600,7 @@ struct RatioLauncherView: View {
                 let naturalHeight = max(heightForWidget(widget), widgetHeights[widget.id] ?? 0)
                 let widgetHeight = fullPage || widget.isUtility || widget.isTallShortcut ? height : naturalHeight
                 let widgetWidth = fullPage ? max(0, width - 32) : widthForWidget(widget, gridWidth: width - 64)
-                homeWidget(widget, width: widgetWidth, height: widgetHeight, active: active, preview: preview, experience: RatioExperience())
+                homeWidget(widget, width: widgetWidth, height: widgetHeight, active: active, preview: preview, experience: homeExperience)
                     .frame(width: widgetWidth)
             }
             if !fullPage { Spacer(minLength: 0) }
@@ -655,7 +665,7 @@ struct RatioLauncherView: View {
 
     private var catalog: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField("이름 검색", text: $query).visionCraftAndroidText(20)
+            TextField("이름 검색", text: $query, prompt: homePair == nil ? nil : Text("이름 검색").foregroundColor(VisionCraftUI.inputPlaceholder)).visionCraftAndroidText(20)
                 .padding(16).background(categoryStyle ? VisionCraftHomeUI.surface : RatioStyle.surface, in: RoundedRectangle(cornerRadius: 16))
             HStack {
                 tab("앱", selected: !featuresSelected) { featuresSelected = false }
@@ -750,10 +760,10 @@ struct RatioLauncherView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("iPad에서는 설치 앱 전체 목록을 가져올 수 없습니다. 앱에서 제공하는 열기 링크를 등록해 주세요.")
                     .visionCraftAndroidText(16).foregroundStyle(VisionCraftHomeUI.secondaryText)
-                TextField("앱 이름", text: $appName)
+                TextField("앱 이름", text: $appName, prompt: homePair == nil ? nil : Text("앱 이름").foregroundColor(VisionCraftUI.inputPlaceholder))
                     .padding(16).background(VisionCraftHomeUI.surface, in: RoundedRectangle(cornerRadius: 14))
                     .accessibilityLabel("앱 이름")
-                TextField("앱 링크 또는 웹 주소", text: $appAddress)
+                TextField("앱 링크 또는 웹 주소", text: $appAddress, prompt: homePair == nil ? nil : Text("앱 링크 또는 웹 주소").foregroundColor(VisionCraftUI.inputPlaceholder))
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .padding(16).background(VisionCraftHomeUI.surface, in: RoundedRectangle(cornerRadius: 14))
                     .accessibilityLabel("앱 링크 또는 웹 주소")
@@ -890,7 +900,7 @@ struct RatioLauncherView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("바로가기에서 열 앱이나 기능을 선택하세요. 모양·크기·색·순서는 그대로 유지됩니다.")
                 .visionCraftAndroidText(18).foregroundStyle(RatioStyle.text.opacity(0.8))
-            TextField("앱·기능 검색", text: $query).visionCraftAndroidText(20)
+            TextField("앱·기능 검색", text: $query, prompt: homePair == nil ? nil : Text("앱·기능 검색").foregroundColor(VisionCraftUI.inputPlaceholder)).visionCraftAndroidText(20)
                 .padding(16).background(RatioStyle.surface, in: RoundedRectangle(cornerRadius: 12))
             let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
             let shown = entries.filter { needle.isEmpty || $0.name.localizedStandardContains(needle) }
@@ -991,7 +1001,7 @@ struct RatioLauncherView: View {
                 Text("iPadOS에서는 다른 앱의 위젯을 이 홈 안에 추가할 수 없습니다. iPad 홈 화면에서 해당 앱의 위젯을 추가해 주세요.")
                     .visionCraftAndroidText(18).padding(.vertical, 16)
             } else {
-                TextField("위젯 검색", text: $query).visionCraftAndroidText(20)
+                TextField("위젯 검색", text: $query, prompt: homePair == nil ? nil : Text("위젯 검색").foregroundColor(VisionCraftUI.inputPlaceholder)).visionCraftAndroidText(20)
                     .padding(16).background(RatioStyle.surface, in: RoundedRectangle(cornerRadius: 16))
                 let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
                 if needle.isEmpty || "앱 바로가기".localizedStandardContains(needle) {
@@ -1018,7 +1028,7 @@ struct RatioLauncherView: View {
     }
     private var widgetAppShortcuts: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField("앱 검색", text: $query).visionCraftAndroidText(20)
+            TextField("앱 검색", text: $query, prompt: homePair == nil ? nil : Text("앱 검색").foregroundColor(VisionCraftUI.inputPlaceholder)).visionCraftAndroidText(20)
                 .padding(16).background(RatioStyle.surface, in: RoundedRectangle(cornerRadius: 16))
             let shown = entries.filter { $0.isApp && (query.isEmpty || $0.name.localizedStandardContains(query)) }
             ForEach(shown) { entry in
@@ -1059,7 +1069,7 @@ struct RatioLauncherView: View {
         changeWidget(w)
     }
     @ViewBuilder private func homeWidget(_ widget: RatioHomeItem, width: CGFloat, height: CGFloat? = nil, active: Bool = true, preview: Bool = false, experience: RatioExperience? = nil) -> some View {
-        let style = experience ?? RatioExperience()
+        let style = experience ?? homeExperience
 
         if widget.isNews {
             if let height {
@@ -1111,6 +1121,7 @@ struct RatioLauncherView: View {
                     HStack(spacing: 12) {
                         Image(systemName: "magnifyingglass").font(.system(size: 28)).foregroundStyle(ink).accessibilityHidden(true)
                         Text("앱과 기능 검색").visionCraftAndroidText(20 * sqrt(CGFloat(widget.columns * widget.rows) / 4))
+                            .foregroundStyle(homePair == nil ? ink : VisionCraftUI.inputPlaceholder)
                             .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
                     }.contentShape(Rectangle())
                 }
@@ -1126,7 +1137,7 @@ struct RatioLauncherView: View {
         } else { widgetButton(widget, highlighted: false, width: width, height: height, experience: experience) }
     }
     @ViewBuilder private func widgetButton(_ widget: RatioHomeItem, highlighted: Bool, width: CGFloat, height: CGFloat? = nil, experience: RatioExperience? = nil) -> some View {
-        let style = experience ?? RatioExperience()
+        let style = experience ?? homeExperience
         let entry = entries.first { $0.id == widget.id }
         let scale = sqrt(CGFloat(widget.columns * widget.rows) / 4)
         let fill = ratioPalette.first { $0.id == widget.colorKey }?.color
@@ -1351,7 +1362,7 @@ struct RatioLauncherView: View {
                 Image(systemName: "square.grid.3x3.fill")
                     .resizable().scaledToFit()
                     .frame(width: buttonSize / 1.4, height: buttonSize / 1.4)
-                    .foregroundStyle(lightHome ? homeExperience.ink : homeExperience.searchFill(colorKey: "butter"))
+                    .foregroundStyle(homePair != nil || lightHome ? homeExperience.ink : homeExperience.searchFill(colorKey: "butter"))
                     .frame(width: buttonSize, height: buttonSize)
                     .contentShape(Rectangle())
             }

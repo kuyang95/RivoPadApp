@@ -1344,21 +1344,14 @@ final class RivoRemoteControlCenter: ObservableObject {
 }
 
 struct RivoQuickMenuOverlay: View {
+    @AppStorage(LocalDocumentColorTheme.homePreferenceKey) private var homeColorID = LocalDocumentColorTheme.defaultHomeID
     @ObservedObject var controlCenter: RivoRemoteControlCenter
     @ObservedObject private var settings =
         AppSettingsStore.shared
     let onCommand: (RivoRemoteCommand) -> Void
 
     private var theme: LocalDocumentColorTheme {
-        let themes = LocalDocumentColorTheme.all
-        let index = min(
-            max(
-                settings.rivoQuickMenuColorIndex,
-                0
-            ),
-            max(themes.count - 1, 0)
-        )
-        return themes[index]
+        LocalDocumentColorTheme.all[LocalDocumentColorTheme.sharedIndex(for: homeColorID)]
     }
 
     private var backgroundColor: Color {
@@ -1528,7 +1521,7 @@ struct RivoQuickMenuOverlay: View {
             .frame(maxWidth: .infinity)
             .frame(height: panelHeight)
             .background(
-                backgroundColor.opacity(0.97)
+                backgroundColor
             )
             .clipShape(
                 RoundedRectangle(
@@ -1645,7 +1638,7 @@ struct RivoQuickMenuOverlay: View {
                 )
             )
             .foregroundStyle(
-                foregroundColor.opacity(0.88)
+                foregroundColor
             )
 
             Text(
@@ -1663,7 +1656,7 @@ struct RivoQuickMenuOverlay: View {
                 )
             )
             .foregroundStyle(
-                foregroundColor.opacity(0.88)
+                foregroundColor
             )
         }
         .font(.system(size: 22, weight: .semibold))
@@ -1900,7 +1893,7 @@ struct RivoQuickMenuOverlay: View {
             }
             .foregroundStyle(foregroundColor)
             .opacity(
-                isSelected ? 1 : 0.62
+                isSelected || homeColorID != LocalDocumentColorTheme.defaultHomeID ? 1 : 0.62
             )
             .frame(maxWidth: .infinity)
             .frame(height: isSelected ? 214 : 164)

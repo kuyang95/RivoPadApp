@@ -192,7 +192,7 @@ struct VisionCraftSettingSwitchTile: View {
                     .frame(width: 52, height: 32)
                     .overlay(alignment: isOn ? .trailing : .leading) {
                         Circle()
-                            .fill(.white)
+                            .fill(HomeColorRole.background.color(light: 0xFFFFFF, dark: 0xFFFFFF))
                             .frame(width: isOn ? 24 : 16, height: isOn ? 24 : 16)
                             .padding(isOn ? 4 : 8)
                     }
@@ -273,10 +273,18 @@ struct VisionCraftSettingValueTile: View {
 /// 왼쪽 반은 바탕색, 오른쪽 반은 글자색.
 struct VisionCraftColorSettingTile: View {
     let label: String
-    let theme: LocalDocumentColorTheme
+    let theme: LocalDocumentColorTheme?
     let action: () -> Void
 
     var body: some View {
+        if let theme {
+            swatchButton(for: theme)
+        } else {
+            VisionCraftSettingValueTile(label: label, value: AppLocalization.string("기본 색상"), action: action)
+        }
+    }
+
+    private func swatchButton(for theme: LocalDocumentColorTheme) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(AppLocalization.string(label))
@@ -288,7 +296,7 @@ struct VisionCraftColorSettingTile: View {
 
                 Spacer(minLength: 10)
 
-                VisionCraftColorSwatch(theme: theme)
+                VisionCraftColorSwatch()
             }
             .padding(12)
             .frame(
@@ -314,12 +322,10 @@ struct VisionCraftColorSettingTile: View {
 }
 
 struct VisionCraftColorSwatch: View {
-    let theme: LocalDocumentColorTheme
-
     var body: some View {
         HStack(spacing: 0) {
-            Color(visionCraftHex: theme.backgroundHex)
-            Color(visionCraftHex: theme.foregroundHex)
+            VisionCraftHomeUI.background
+            VisionCraftHomeUI.text
         }
         .frame(maxWidth: .infinity, minHeight: 48, maxHeight: 48)
         .clipShape(

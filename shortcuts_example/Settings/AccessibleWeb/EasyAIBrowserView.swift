@@ -700,13 +700,14 @@ private struct EasyAIHomeView: View {
 }
 
 struct AIPlatformCard: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
     let platform: EasyAIPlatform?
     var conversationTitle: String? = nil
     let action: () -> Void
 
-    private let text = VisionCraftUI.fixedColor(0xF4F5EF)
-    private let accent = VisionCraftUI.fixedColor(0xCCE7D3)
-    private let ink = VisionCraftUI.fixedColor(0x14271E)
+    private var text: Color { homeColorIndex >= 0 ? VisionCraftUI.primaryText : VisionCraftUI.fixedColor(0xF4F5EF) }
+    private var accent: Color { homeColorIndex >= 0 ? VisionCraftUI.primaryText : VisionCraftUI.fixedColor(0xCCE7D3) }
+    private var ink: Color { homeColorIndex >= 0 ? VisionCraftUI.background : VisionCraftUI.fixedColor(0x14271E) }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 23, style: .continuous)
@@ -744,15 +745,19 @@ struct AIPlatformCard: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
             .frame(minHeight: 88)
-            .background(
-                LinearGradient(stops: [.init(color: brand.opacity(0.24), location: 0),
+            .background {
+                if homeColorIndex < 0 {
+                    shape.fill(LinearGradient(stops: [.init(color: brand.opacity(0.24), location: 0),
                                        .init(color: .white.opacity(0.09), location: 0.32),
                                        .init(color: .white.opacity(0.045), location: 1)],
-                               startPoint: .leading, endPoint: .trailing),
-                in: shape
-            )
+                               startPoint: .leading, endPoint: .trailing))
+                } else {
+                    shape.fill(LinearGradient(colors: [VisionCraftHomeUI.raisedTop, VisionCraftUI.background],
+                                              startPoint: .leading, endPoint: .trailing))
+                }
+            }
             .background(conversationTitle == nil ? Color.clear : ink, in: shape)
-            .overlay(shape.strokeBorder(.white.opacity(0.24)))
+            .overlay(shape.strokeBorder(homeColorIndex >= 0 ? text : .white.opacity(0.24)))
             .contentShape(shape)
         }
         .buttonStyle(.plain)

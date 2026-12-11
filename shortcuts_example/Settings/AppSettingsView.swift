@@ -14,10 +14,12 @@ struct AppSettingsView: View {
     @Environment(\.openURL)
     private var openURL
 
+    @AppStorage(LocalDocumentColorTheme.homePreferenceKey) private var homeColorID = LocalDocumentColorTheme.defaultHomeID
     @State private var documentAppearance =
         LocalDocumentAppearanceStore().load()
     @State private var showsResetConfirmation =
         false
+    @State private var showsColorSelection = false
     @State private var showsFontSelection =
         false
 
@@ -66,6 +68,21 @@ struct AppSettingsView: View {
         }
         .environment(\.defaultMinListRowHeight, VisionCraftUI.minTouchTarget)
         .visionCraftListScreen()
+        .overlay {
+            if showsColorSelection {
+                let dialog = HomeSelectionDialog.homeColors
+                VisionCraftSelectionDialog(
+                    title: dialog.title, options: dialog.options, selectedID: homeColorID,
+                    onSelect: { option in
+                        homeColorID = option.id
+                        showsColorSelection = false
+                    },
+                    onDismiss: { showsColorSelection = false },
+                    markSelected: true, rowSpacing: 8
+                )
+            }
+        }
+        .homeColorPreference()
         .navigationTitle("설정")
         .navigationBarTitleDisplayMode(.large)
         .onAppear {
@@ -297,8 +314,17 @@ struct AppSettingsView: View {
         }
     }
 
+    private var sharedColorPicker: some View {
+        VisionCraftColorSettingTile(
+            label: "공통 색 조합",
+            theme: LocalDocumentColorTheme.homeTheme(id: homeColorID),
+            action: { showsColorSelection = true }
+        )
+    }
+
     private var appearanceSection: some View {
         Section {
+            sharedColorPicker
             Picker("앱 테마", selection: $settings.appTheme) {
                 ForEach(AppThemeMode.allCases) { mode in
                     Text(AppLocalization.string(mode.title)).tag(mode)
@@ -345,27 +371,6 @@ struct AppSettingsView: View {
                     .lineHeightLevel,
                 in: 1 ... 10
             )
-            Picker(
-                "색상",
-                selection:
-                    $documentAppearance
-                    .colorIndex
-            ) {
-                ForEach(
-                    Array(
-                        LocalDocumentColorTheme
-                            .all.enumerated()
-                    ),
-                    id: \.offset
-                ) { index, theme in
-                    Text(
-                        LocalizedStringKey(
-                            theme.name
-                        )
-                    )
-                        .tag(index)
-                }
-            }
             Toggle(
                 "줄 구분선",
                 isOn:
@@ -395,27 +400,6 @@ struct AppSettingsView: View {
                 "메뉴 항목을 위에서 아래로 한 번에 펼쳐 표시합니다."
             )
 
-            Picker(
-                "리모컨 조작 메뉴 색 조합",
-                selection:
-                    $settings
-                    .rivoQuickMenuColorIndex
-            ) {
-                ForEach(
-                    Array(
-                        LocalDocumentColorTheme
-                            .all.enumerated()
-                    ),
-                    id: \.offset
-                ) { index, theme in
-                    Text(
-                        LocalizedStringKey(
-                            theme.name
-                        )
-                    )
-                    .tag(index)
-                }
-            }
         } header: {
             Text("앱 내부 빠른 메뉴")
         } footer: {
@@ -590,6 +574,7 @@ struct AppSettingsView: View {
         readerTheme = "light"
         readerFontScale = 1.0
         readerLineHeight = 1.7
+        homeColorID = LocalDocumentColorTheme.defaultHomeID
         readerSpeechRate = 1.0
         readerUsesOriginalLayout = true
     }
