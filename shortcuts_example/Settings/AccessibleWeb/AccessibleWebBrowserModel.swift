@@ -694,7 +694,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
             }
             aiPlatform = platform
         }
-        navigate(platform.address)
+        navigate(platform == .claude ? platform.historyAddress : platform.address)
         showsAIHome = false
     }
 
@@ -737,7 +737,8 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
             if initialAIPath != nil { UserDefaults.standard.set(initialAIPlatform.rawValue, forKey: "ai.lastPlatform") }
             returnsToAIHistory = initialAIPath != nil
             aiPlatform = initialAIPlatform
-            navigate(initialAIPath.flatMap(initialAIPlatform.conversationAddress) ?? initialAIPlatform.address)
+            navigate(initialAIPath.flatMap(initialAIPlatform.conversationAddress) ??
+                     (initialAIPath == nil ? initialAIPlatform.historyAddress : initialAIPlatform.address))
         } else if aiWeb {
             if let id = UserDefaults.standard.string(forKey: "ai.lastPlatform"), let platform = EasyAIPlatform(rawValue: id) {
                 openAIPlatform(platform)

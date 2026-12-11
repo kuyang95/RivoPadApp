@@ -78,7 +78,7 @@ Room DB, EncryptedSharedPreferences 에 해당하는 것은 없다. 구조화 �
 
 ## 쉬운 브라우저 세션
 
-AI는 일반 브라우저와 같은 영속 웹 저장소를 사용해 Claude·Gemini·ChatGPT의 쿠키와 사이트 저장소를 서비스별로 유지한다. 직접 연 외부 대화의 플랫폼 ID를 `ai.lastPlatform`에 저장한다. 새 대화는 그 서비스의 시작 주소를 열고, 저장된 플랫폼이 없으면 선택 화면을 연다. 기록 조회는 이 설정을 바꾸지 않는다. 최근 대화의 제목·경로는 서비스별 최대 3개를 앱 메모리에 두고 로그인·로그아웃 조작 시 해당 목록을 비운다. 전용 화면은 Android `EasyAIScreen`·번들 `ai-view.js`, iPad `EasyAIBrowserView`·`EasyAIPage`를 사용한다. DOM 구조 표시와 일시적 목록 열기 상태는 웹 문서 메모리에만 두고 메시지·입력값을 별도로 저장하지 않는다. 새 화면의 주소·페이지 기록·색상/확대 상태는 메모리에 두며 별도 영속 모드·즐겨찾기 키를 추가하지 않는다. AI 진입점은 Android `LauncherBrowser.aiIntent`·`AI_WEB`, iPad `AppRoute.aiWeb`다.
+AI는 일반 브라우저와 같은 영속 웹 저장소를 사용해 Claude·Gemini·ChatGPT의 쿠키와 사이트 저장소를 서비스별로 유지한다. 직접 연 외부 대화의 플랫폼 ID를 `ai.lastPlatform`에 저장한다. 새 대화는 그 서비스의 시작 주소를 열고, 저장된 플랫폼이 없으면 선택 화면을 연다. 대화 기록 화면은 이 설정을 읽어 마지막 플랫폼부터 자동으로 조회하며 값을 갱신하지 않는다. 리보 AI 목록은 대화 JSON에서 식별자·제목·정렬용 날짜만 디코딩한다. 최근 대화의 제목·경로는 서비스별 최대 3개를 앱 메모리에 두고, 30초 이내에 조회한 목록을 재사용한다. 로그인·로그아웃 조작 시 해당 목록을 비운다. 전용 화면은 Android `EasyAIScreen`·번들 `ai-view.js`, iPad `EasyAIBrowserView`·`EasyAIPage`를 사용한다. DOM 구조 표시와 일시적 목록 열기 상태는 웹 문서 메모리에만 두고 메시지·입력값을 별도로 저장하지 않는다. 새 화면의 주소·페이지 기록·색상/확대 상태는 메모리에 두며 별도 영속 모드·즐겨찾기 키를 추가하지 않는다. AI 진입점은 Android `LauncherBrowser.aiIntent`·`AI_WEB`, iPad `AppRoute.aiWeb`다.
 
 `Settings/AccessibleWeb/AccessibleWebBrowserModel.swift`는 일반 브라우저 전용 `WKWebsiteDataStore(forIdentifier:)`(UUID `382B897A-44FB-49CB-9A93-FCDA0D815DB1`)를 사용한다. 웹 쿠키·로그인·localStorage는 위젯·단독 화면·팝업이 공유하고 화면 종료 후에도 유지한다. YouTube는 기존 별도 UUID를 유지한다. 주소·방문 내역·색상 통일 여부·팔레트는 화면 메모리에만 둔다. 사용자가 추가한 즐겨찾기와 광고 차단 설정은 별도 UserDefaults 키에 저장한다. 기존 문서용 WebView나 앱의 네이티브 데이터 브리지를 사용하지 않는다.
 

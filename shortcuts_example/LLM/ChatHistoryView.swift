@@ -6,7 +6,7 @@ struct ChatHistoryView: View {
     @EnvironmentObject private var appRouter: AppRouter
     @Environment(\.dismiss) private var dismiss
     @State private var conversations:
-        [StoredChatConversation] = []
+        [ChatHistorySummary] = []
     @State private var errorDescription: String?
     @State private var isLoading = true
     @State private var isMutating = false
@@ -43,14 +43,8 @@ struct ChatHistoryView: View {
                 )
                 .padding(.bottom, 16)
 
-                Group {
-                    if isLoading {
-                        loadingState
-                    } else {
-                        conversationList
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                conversationList
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 if let errorDescription {
                     Text(errorDescription)
@@ -67,16 +61,6 @@ struct ChatHistoryView: View {
                             )
                         )
                 }
-
-                Button {
-                    appRouter.route = .aiWeb
-                } label: {
-                    Text(AppLocalization.string("새 대화"))
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(VisionCraftAndroidButtonStyle(filled: true))
-                .padding(.top, 16)
-                .accessibilityIdentifier("chat-history-new")
             }
             .visionCraftScreenPadding()
         }
@@ -147,7 +131,8 @@ struct ChatHistoryView: View {
                 alignment: .leading,
                 spacing: 16
             ) {
-                AIRecentHistorySection()
+                AIRecentHistorySection(showEmptyMessage: !isLoading && conversations.isEmpty && errorDescription == nil)
+                if isLoading { loadingState }
                 ForEach(
                     conversations
                 ) { conversation in
@@ -179,7 +164,7 @@ struct ChatHistoryView: View {
     /// semibold title, "yyyy-MM-dd HH:mm" date and two 48pt icon buttons.
     private func conversationRow(
         _ conversation:
-            StoredChatConversation
+            ChatHistorySummary
     ) -> some View {
         HStack(spacing: 12) {
             Button {
@@ -285,7 +270,7 @@ struct ChatHistoryView: View {
         do {
             conversations = try await
                 historyStore
-                .allConversations()
+                .conversationSummaries()
             errorDescription = nil
         } catch {
             errorDescription =
@@ -298,7 +283,7 @@ struct ChatHistoryView: View {
 
     private func beginRenaming(
         _ conversation:
-            StoredChatConversation
+            ChatHistorySummary
     ) {
         editingConversationID =
             conversation.id

@@ -1,27 +1,33 @@
 import Combine
 import SwiftUI
-import WebKit
 
 @MainActor
 final class AIRecentHistory: ObservableObject {
     static let shared = AIRecentHistory()
     @Published var lists: [EasyAIPlatform: [AIRecentHistorySection.Entry]] = [:]
+    var refreshedAt: [EasyAIPlatform: ContinuousClock.Instant] = [:]
 }
 
-/// A refresh opens just the selected service; the cache is confined to foreground use.
+/// Limit concurrent lookups to two browser sessions.
 struct AIRecentHistorySection: View {
+    let showEmptyMessage: Bool
+
     struct Entry: Decodable, Identifiable, Equatable {
         let path, title: String
         var id: String { path }
+    }
+
+    private struct Lookup: Decodable {
+        let rows: [Entry]
+        let signedOut: Bool
     }
 
     @EnvironmentObject private var router: AppRouter
     @Environment(\.scenePhase) private var phase
     @ObservedObject private var history = AIRecentHistory.shared
     @State private var loadFailed = false
-    @State private var emptyPlatform: EasyAIPlatform?
-    @State private var loading: EasyAIPlatform?
-    @State private var session: AccessibleWebBrowserModel?
+    @State private var loading = true
+    @State private var sessions: [EasyAIPlatform: AccessibleWebBrowserModel] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -32,72 +38,87 @@ struct AIRecentHistorySection: View {
                     }
                 }
             }
-            Menu {
-                ForEach(EasyAIPlatform.allCases) { platform in
-                    Button(platform.title) { loading = platform; emptyPlatform = nil }
+            if history.lists.values.allSatisfy(\.isEmpty) {
+                if loading {
+                    ProgressView("대화 목록 불러오는 중")
+                } else if loadFailed {
+                    Text("이 기능을 지금 사용할 수 없습니다.")
+                } else if showEmptyMessage {
+                    Text("대화가 없습니다")
                 }
-            } label: {
-                Label("대화 불러오기", systemImage: "arrow.clockwise")
-                    .frame(minHeight: 44)
             }
-            if let loading {
-                ProgressView("대화 목록 불러오는 중")
-                    .background {
-                        if let session, session.aiPlatform == loading {
-                            AIRecentPage(view: session.webView)
-                                .frame(width: 480, height: 400)
-                                .opacity(0)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
+        }
+        .background {
+            ForEach(EasyAIPlatform.allCases) { platform in
+                if let session = sessions[platform] {
+                    AccessibleWebSurface(webView: session.webView, interactionAvailable: false)
+                    .frame(width: 480, height: 400)
+                    .opacity(0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+        }
+        .task(id: phase == .active) {
+            guard phase == .active else { return }
+            loading = true
+            loadFailed = false
+            let last = UserDefaults.standard.string(forKey: "ai.lastPlatform").flatMap(EasyAIPlatform.init(rawValue:))
+            let platforms = [last].compactMap { $0 } + EasyAIPlatform.allCases.filter { $0 != last }
+            let pending = platforms.filter { platform in
+                guard history.lists[platform] != nil, let refreshed = history.refreshedAt[platform] else { return true }
+                return refreshed.duration(to: .now) >= .seconds(30)
+            }
+            await withTaskGroup(of: Void.self) { group in
+                for (index, platform) in pending.enumerated() {
+                    if index >= 2 { await group.next() }
+                    guard !Task.isCancelled else { break }
+                    group.addTask { @MainActor in
+                        guard !Task.isCancelled else { return }
+                        let entries = await fetch(platform)
+                        guard !Task.isCancelled else { return }
+                        if let entries {
+                            history.lists[platform] = entries
+                            history.refreshedAt[platform] = .now
+                        } else {
+                            loadFailed = true
                         }
                     }
-            } else if let platform = emptyPlatform {
-                if loadFailed {
-                    Text("이 기능을 지금 사용할 수 없습니다.")
-                } else {
-                    Text("표시할 최근 대화가 없습니다. 서비스에서 로그인 상태와 목록을 확인하세요.")
                 }
-                Button(AppLocalization.format("%@ 열기", platform.title)) { router.route = .aiConversation(platform, "") }
             }
+            guard !Task.isCancelled else { return }
+            loading = false
         }
-        .task(id: loading) {
-            guard let platform = loading else { return }
-            let browser = AccessibleWebBrowserModel(easyYouTube: false, aiWeb: true, initialAIPlatform: platform)
-            session = browser
-            defer {
-                browser.shutdown()
-                if session === browser { session = nil }
-            }
-            var previous: [Entry]?
-            var stable = 0
-            for _ in 0..<32 {
-                do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
-                let result = await browser.chatCall("return window.__rivoNativeChat?.recentHistory(true) ?? null",
-                                                   arguments: [:], in: browser.webView)
-                guard !Task.isCancelled, loading == platform else { return }
-                guard let rows = result as? [[String: String]] else { continue }
-                let entries = rows.prefix(3).compactMap { row -> Entry? in
-                    guard let path = row["path"], platform.conversationAddress(path) != nil,
-                          let title = row["title"], !title.isEmpty else { return nil }
-                    return Entry(path: path, title: title)
-                }
-                stable = entries == previous ? stable + 1 : 0
-                previous = entries
-                if entries.count == 3 || (!entries.isEmpty && stable >= 2) { break }
-            }
-            guard !Task.isCancelled, loading == platform else { return }
-            loadFailed = previous == nil
-            emptyPlatform = previous?.isEmpty != false ? platform : nil
-            if let previous { history.lists[platform] = previous }
-            loading = nil
-        }
-        .onChange(of: phase) { if phase == .background { loading = nil } }
-        .onDisappear { loading = nil }
     }
-}
 
-private struct AIRecentPage: UIViewRepresentable {
-    let view: WKWebView
-    func makeUIView(context: Context) -> WKWebView { view }
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    private func fetch(_ platform: EasyAIPlatform) async -> [Entry]? {
+        let browser = AccessibleWebBrowserModel(easyYouTube: false, aiWeb: true, initialAIPlatform: platform)
+        sessions[platform] = browser
+        defer {
+            browser.shutdown()
+            if sessions[platform] === browser { sessions[platform] = nil }
+        }
+        let deadline = ContinuousClock.now + .seconds(6)
+        var previous: [Entry]?
+        var latest: [Entry]?
+        var stable = 0
+        while ContinuousClock.now < deadline {
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
+            let result = await browser.chatCall("return JSON.stringify(window.__rivoNativeChat?.lookupRecentHistory() ?? null)",
+                                               arguments: [:], in: browser.webView)
+            guard !Task.isCancelled else { return nil }
+            guard let json = result as? String,
+                  let lookup = try? JSONDecoder().decode(Lookup.self, from: Data(json.utf8)) else { continue }
+            if lookup.signedOut { return [] }
+            let entries = Array(lookup.rows.prefix(3).filter { platform.conversationAddress($0.path) != nil && !$0.title.isEmpty })
+            stable = entries == previous ? stable + 1 : 0
+            previous = entries
+            guard !entries.isEmpty else { continue }
+            latest = entries
+            if history.lists[platform, default: []].count <= entries.count { history.lists[platform] = entries }
+            if entries.count == 3 || stable >= 2 { return entries }
+        }
+        // A page that is still loading must not erase an earlier successful list.
+        return latest ?? (history.lists[platform]?.isEmpty != false ? previous : nil)
+    }
 }

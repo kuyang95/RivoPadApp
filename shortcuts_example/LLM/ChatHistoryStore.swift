@@ -117,6 +117,17 @@ nonisolated struct StoredChatConversation:
     }
 }
 
+nonisolated struct ChatHistorySummary: Decodable, Identifiable, Sendable {
+    let id: UUID
+    let title: String
+    let createdAt: Date
+    let updatedAt: Date
+}
+
+private nonisolated struct ChatHistoryIndex: Decodable {
+    let conversations: [ChatHistorySummary]
+}
+
 nonisolated struct StoredChatDatabase: Codable, Equatable, Sendable {
     var schemaVersion: Int
     var conversations: [StoredChatConversation]
@@ -187,6 +198,17 @@ actor ChatHistoryStore {
                 "conversations-v1.json",
                 isDirectory: false
             )
+    }
+
+    func conversationSummaries() throws -> [ChatHistorySummary] {
+        guard fileManager.fileExists(atPath: fileURL.path) else { return [] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let data = try Data(contentsOf: fileURL, options: .mappedIfSafe)
+        return try decoder.decode(ChatHistoryIndex.self, from: data).conversations.sorted {
+            if $0.updatedAt == $1.updatedAt { return $0.createdAt > $1.createdAt }
+            return $0.updatedAt > $1.updatedAt
+        }
     }
 
     func allConversations() throws -> [StoredChatConversation] {
