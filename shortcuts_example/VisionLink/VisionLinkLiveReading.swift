@@ -74,112 +74,57 @@ nonisolated enum VisionLinkLiveReadingControl {
     }
 }
 
-nonisolated struct
-    VisionLinkLiveReadingTextFilter
-{
-    private let similarityThreshold: Double
-    private let historyLimit: Int
-    private var recentTexts: [String] = []
+nonisolated struct VisionLinkLiveReadingTextFilter {
+    private struct Fingerprint {
+        let compact: String
+        let pairCount: Int
+        let pairs: [String: Int]
 
-    init(
-        similarityThreshold: Double = 0.88,
-        historyLimit: Int = 5
-    ) {
-        self.similarityThreshold =
-            similarityThreshold
-        self.historyLimit = historyLimit
+        init(_ compact: String) {
+            self.compact = compact
+            self.pairCount = max(0, compact.count - 1)
+            var counts: [String: Int] = [:]
+            if pairCount >= 5 {
+                for (first, second) in zip(compact, compact.dropFirst()) {
+                    counts[String([first, second]), default: 0] += 1
+                }
+            }
+            self.pairs = counts
+        }
+
+        func matches(_ other: Self, threshold: Double) -> Bool {
+            guard !pairs.isEmpty, !other.pairs.isEmpty else { return false }
+            let overlap = pairs.reduce(0) { total, pair in
+                total + min(pair.value, other.pairs[pair.key, default: 0])
+            }
+            return 2 * Double(overlap) / Double(pairCount + other.pairCount) >= threshold
+        }
     }
 
-    mutating func accept(
-        _ rawText: String
-    ) -> String? {
-        let normalized = rawText
-            .split(whereSeparator: \.isWhitespace)
-            .joined(separator: " ")
-        guard !normalized.isEmpty else {
-            return nil
-        }
-        guard !recentTexts.contains(where: {
-            isNearDuplicate($0, normalized)
-        }) else {
-            return nil
-        }
+    private let similarityThreshold: Double
+    private let historyLimit: Int
+    private var recent: [Fingerprint] = []
 
-        recentTexts.append(normalized)
-        if recentTexts.count > historyLimit {
-            recentTexts.removeFirst(
-                recentTexts.count - historyLimit
-            )
-        }
+    init(similarityThreshold: Double = 0.88, historyLimit: Int = 5) {
+        self.similarityThreshold = similarityThreshold
+        self.historyLimit = max(0, historyLimit)
+    }
+
+    mutating func accept(_ rawText: String) -> String? {
+        let normalized = rawText.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !normalized.isEmpty else { return nil }
+        let compact = normalized.filter { !$0.isWhitespace }
+        guard !recent.contains(where: { $0.compact == compact }) else { return nil }
+        let candidate = Fingerprint(compact)
+        guard !recent.contains(where: { $0.matches(candidate, threshold: similarityThreshold) }) else { return nil }
+
+        recent.append(candidate)
+        if recent.count > historyLimit { recent.removeFirst() }
         return normalized
     }
 
     mutating func reset() {
-        recentTexts.removeAll(
-            keepingCapacity: true
-        )
-    }
-
-    private func isNearDuplicate(
-        _ first: String,
-        _ second: String
-    ) -> Bool {
-        if first == second {
-            return true
-        }
-        let compactFirst = first.filter {
-            !$0.isWhitespace
-        }
-        let compactSecond = second.filter {
-            !$0.isWhitespace
-        }
-        if compactFirst == compactSecond {
-            return true
-        }
-        guard compactFirst.count >= 6,
-              compactSecond.count >= 6 else {
-            return false
-        }
-
-        let firstBigrams = bigrams(
-            in: compactFirst
-        )
-        let secondBigrams = bigrams(
-            in: compactSecond
-        )
-        let overlap = firstBigrams.reduce(
-            into: 0
-        ) { partialResult, item in
-            partialResult += min(
-                item.value,
-                secondBigrams[item.key] ?? 0
-            )
-        }
-        let total =
-            firstBigrams.values.reduce(0, +)
-            + secondBigrams.values.reduce(0, +)
-        return total > 0
-            && (
-                2 * Double(overlap)
-                    / Double(total)
-            ) >= similarityThreshold
-    }
-
-    private func bigrams(
-        in text: String
-    ) -> [String: Int] {
-        let characters = Array(text)
-        guard characters.count >= 2 else {
-            return [:]
-        }
-        var result: [String: Int] = [:]
-        for index in 0..<(characters.count - 1) {
-            let bigram = String(
-                characters[index...index + 1]
-            )
-            result[bigram, default: 0] += 1
-        }
-        return result
+        recent.removeAll(keepingCapacity: true)
     }
 }
 

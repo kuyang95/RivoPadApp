@@ -88,7 +88,7 @@ activate()/retry() → launchConnection(forceNewSession:)
 | 이미지 설명 | `…describeImage` | `GeminiVisionService.stream` (클라우드, 토큰 예산 적용) |
 | 번역 | `…translate` | `LLMService.streamText` (로컬 MLX) |
 | AI 채팅 | `VisionLinkLocalRemoteChatService.answer` | 로컬 MLX (`systemPrompt` 는 [gemini_ai.md](gemini_ai.md)); 이미지 첨부 시 `GeminiVisionService`. PDF/HWP/HWPX/DOCX/XLSX 텍스트는 `extractDocumentText` |
-| 실시간 읽기 | `VisionLinkLocalLiveReadingService.recognize` + `VisionLinkLiveReadingTextFilter` (bigram 유사도로 최근 결과와 겹치는 문장 억제) | `OCRService`, 프레임은 `VisionLinkVideoFrameSampler.requestFrame` |
+| 실시간 읽기 | `VisionLinkLocalLiveReadingService.recognize` + `VisionLinkLiveReadingTextFilter` (최근에 수락한 문장의 bigram 빈도를 보관하고 새 문장과 비교해 중복 억제) | `OCRService`, 프레임은 `VisionLinkVideoFrameSampler.requestFrame` |
 
 요청은 `VisionLinkManager` 의 직렬 큐(`enqueueRemoteFeature` / `enqueueRemoteChat` → `drainRemoteFeatureQueue`)로 한 번에 하나씩 처리하고 진행 단계를 `feature-progress` 로 알린다.
 
