@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 nonisolated struct HelpManualDocument:
     Equatable,
@@ -506,16 +507,22 @@ nonisolated enum HelpContentLibrary {
         language: AppLanguage =
             .current()
     ) throws -> [HelpReleaseNote] {
-        try HelpDocumentParser
-            .parseReleaseNotes(
-                resourceText(
-                    named:
-                        "RivoPadChangelog",
-                    bundle: bundle,
-                    language: language
-                )
+        func readNotes() throws -> [HelpReleaseNote] {
+            try HelpDocumentParser.parseReleaseNotes(
+                resourceText(named: "RivoPadChangelog", bundle: bundle, language: language)
             )
+        }
+        guard bundle === Bundle.main else { return try readNotes() }
+        let code = language.effectiveLanguageCode
+        return try mainReleaseNotes.withLock { notes in
+            if let cached = notes[code] { return cached }
+            let parsed = try readNotes()
+            notes[code] = parsed
+            return parsed
+        }
     }
+
+    private static let mainReleaseNotes = OSAllocatedUnfairLock(initialState: [String: [HelpReleaseNote]]())
 
     private static func resourceText(
         named name: String,

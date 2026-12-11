@@ -35,20 +35,22 @@ nonisolated enum AppLocalization {
         )
     }
 
-    private static func localizedBundle(
-        from bundle: Bundle,
-        language: AppLanguage
-    ) -> Bundle {
-        guard let code =
-                language.localizationCode,
-              let path = bundle.path(
-                  forResource: code,
-                  ofType: "lproj"
-              ),
-              let localized =
-                Bundle(path: path) else {
-            return bundle
+    private static let mainLanguageBundles: [String: Bundle] = Dictionary(
+        uniqueKeysWithValues: AppLanguage.allCases.compactMap { language in
+            guard let code = language.localizationCode else { return nil }
+            return (code, loadLanguageBundle(from: .main, code: code))
         }
+    )
+
+    private static func localizedBundle(from bundle: Bundle, language: AppLanguage) -> Bundle {
+        guard let code = language.localizationCode else { return bundle }
+        if bundle === Bundle.main { return mainLanguageBundles[code] ?? bundle }
+        return loadLanguageBundle(from: bundle, code: code)
+    }
+
+    private static func loadLanguageBundle(from bundle: Bundle, code: String) -> Bundle {
+        guard let path = bundle.path(forResource: code, ofType: "lproj"),
+              let localized = Bundle(path: path) else { return bundle }
         return localized
     }
 }

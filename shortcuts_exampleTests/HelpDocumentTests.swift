@@ -4,6 +4,16 @@ import XCTest
 @testable import shortcuts_example
 
 final class HelpDocumentTests: XCTestCase {
+    func testRepeatedHomeReleaseNotesLookup() throws {
+        let expected = try HelpContentLibrary.releaseNotes(language: .korean)
+        XCTAssertFalse(expected.isEmpty)
+        measure {
+            for _ in 0..<80 {
+                XCTAssertEqual(try? HelpContentLibrary.releaseNotes(language: .korean).first, expected.first)
+            }
+        }
+    }
+
     func testManualParserPreservesHierarchyAndContinuation()
         throws
     {
