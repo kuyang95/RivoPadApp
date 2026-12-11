@@ -22,6 +22,9 @@ nonisolated final class
                 "net.rivo.visionlink.live-reading-frame",
             qos: .userInitiated
         )
+    // Only the serial conversion queue touches these lazy resources.
+    private lazy var converter = RTCVideoFrameConverter()
+    private lazy var renderContext = CIContext(options: [.cacheIntermediates: false])
     private let handler: ResultHandler
     private let frameHandler: FrameHandler
     private var frameRequested = false
@@ -96,20 +99,16 @@ nonisolated final class
         }
 
         conversionQueue.async { [weak self] in
-            guard let self else {
+            guard let self, self.isCurrent(requestedGeneration) else {
                 return
             }
             let result = Result {
-                try Self.makeCGImage(
+                try self.makeCGImage(
                     from: frame
                 )
             }
-            guard self.isCurrent(
-                requestedGeneration
-            ) else {
-                return
-            }
             Task { @MainActor in
+                guard self.isCurrent(requestedGeneration) else { return }
                 self.handler(result)
             }
         }
@@ -125,10 +124,9 @@ nonisolated final class
         return current
     }
 
-    private static func makeCGImage(
+    private func makeCGImage(
         from frame: RTCVideoFrame
     ) throws -> CGImage {
-        let converter = RTCVideoFrameConverter()
         guard let pixelBuffer =
                 converter.copyPixelBuffer(
                     from: frame,
@@ -143,14 +141,9 @@ nonisolated final class
             cvPixelBuffer: pixelBuffer
         )
         let oriented = source.oriented(
-            orientation(for: frame.rotation)
+            Self.orientation(for: frame.rotation)
         )
-        let context = CIContext(
-            options: [
-                .cacheIntermediates: false,
-            ]
-        )
-        guard let image = context.createCGImage(
+        guard let image = renderContext.createCGImage(
             oriented,
             from: oriented.extent
         ) else {
