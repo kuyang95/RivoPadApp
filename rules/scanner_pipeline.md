@@ -1,6 +1,6 @@
 # 문서 스캔 파이프라인 (자체 스캐너, Android 패리티)
 
-점검일 2026-12-08 · 기준 코드 `7ec8c3bc` + 작업 트리 (바로 읽기 확대 재인식)
+점검일: 2026-12-10 · 기준 코드: `f2f5e97a`+작업 트리 (로컬 실시간 OCR 비교) · 이전 점검일 2026-12-08 · 기준 코드 `7ec8c3bc` + 작업 트리 (바로 읽기 확대 재인식)
 
 VisionKit `VNDocumentCameraViewController` 를 쓰지 않고 Android VisionCraft 와 **같은 모델·같은 수치** 로 동작하는 자체 스캐너. 코드는 `shortcuts_example/DocumentScan/CustomScanner/`. 목표는 Android 문서 [scanner_pipeline.md](../../../AndroidProject/VisionCraft/rules/scanner_pipeline.md) 의 Step 0-5 결과를 iPad 에서 재현하는 것 (`Tools/ScannerParity/` 로 결과 비교).
 
@@ -110,3 +110,7 @@ AVCaptureSession(.photo, builtInWideAngleCamera, continuousAutoFocus)      Local
 - iPad의 JSON 직렬화, 이미지 변환과 파일 저장은 백그라운드 기록 큐에서 순서대로 처리한다. 기록 종료는 대기 작업과 상태 파일 저장이 완료된 뒤 반환한다. 프레임의 `inferenceMs`는 탐지 반환 직후 확정한다. 이미지 복사/인코딩 시간이 계측에 영향을 줄 수 있다. `artifact_queued`의 copyMs/encodeMs와 세션 전체 시간을 함께 보고, 단계별 durationMs와 혼동하지 않는다. 라이브 frame 이벤트는 20,000개까지 기록하며 장면 샘플 상한 이후에도 촬영 이벤트는 계속 남는다.
 - 정상 종료는 session_end와 status.json으로 확인한다. 앱 강제 종료 등으로 종료 표식이 없으면 중단된 테스트로 분류하고 미완료 시간을 성공 통계에 넣지 않는다. 내보내기는 대기 중인 저장이 끝난 뒤 모든 테스트를 ZIP으로 만든다. 저장 오류는 기록 목록에 표시한다.
 - 일반 스캔에서는 실측 레코더를 만들지 않는다. Debug UI에서 시작한 테스트만 장면·문서·OCR 내용을 기기에 보관하며 자동 업로드하지 않는다. 기존 Remote Config/사용자 설정에 따라 OCR 교정 등 스캔 기능의 클라우드 호출은 그대로다. ZIP 내보내기와 확인 후 전체 삭제를 제공한다. 저장 기록 1GB 이상이면 새 테스트 시작을 막는다.
+
+## 로컬 실시간 읽기의 문장 비교
+
+카메라의 낭독 판단은 `LiveTextDeduplicator`가 담당한다. 순서 유사도를 계산할 때 같은 접두부와 접미부를 제외한 구간의 편집 거리를 구하고, 기존 비교 구간 전체의 길이로 점수를 계산한다.
