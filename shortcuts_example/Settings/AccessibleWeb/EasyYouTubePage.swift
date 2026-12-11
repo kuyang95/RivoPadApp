@@ -187,10 +187,16 @@ enum EasyYouTubePage {
     for(const label of labels){const count=commentCountText(label);if(count)return count;}
     return readPageCommentCount();
   };
-  const readDetails = (commentLimit=8) => {
+  const readDetails = (videoId, player, commentLimit=8) => {
+    // A single-page navigation can leave the previous video's response in memory.
+    const initial=window.ytInitialPlayerResponse?.videoDetails;
+    const metadata=initial?.videoId===videoId ? initial : null;
+    const playing=player?.getVideoData?.();
+    const playerAuthor=playing?.video_id===videoId ? playing.author : '';
+    const metadataURL=/^UC[\w-]{22}$/.test(metadata?.channelId||'') ? '/channel/'+metadata.channelId : null;
     const owner=document.querySelector('a.slim-video-owner-icon,ytm-slim-owner-renderer a[href],ytm-video-owner-renderer a[href],#owner #channel-name a,[class*="ChannelBar"] a[href]');
     const nameNode=document.querySelector('.slim-owner-channel-name,.slim-video-owner-name,ytm-slim-owner-renderer .channel-name,#owner #channel-name,[class*="ChannelBar"] [class*="ChannelName"]');
-    const label=(nameNode?.textContent||owner?.textContent||owner?.getAttribute('aria-label')||'').trim();
+    const label=(nameNode?.textContent||owner?.textContent||owner?.getAttribute('aria-label')||metadata?.author||playerAuthor||'').trim();
     const channelName=label.replace(/[,，]\s*(?:구독자|[\d.,만천MKB ]+\s*subscribers?|チャンネル登録者).*$/i,'').trim();
     const avatar=owner?.querySelector('img')||document.querySelector('ytm-slim-owner-renderer img,ytm-video-owner-renderer img,#owner #avatar img,[class*="ChannelBar"] img');
     const channelAvatar=avatar?[avatar.currentSrc,avatar.getAttribute('src'),avatar.getAttribute('data-thumb')].map(value=>value?avatarURL(value):null).find(Boolean):null;
@@ -200,7 +206,7 @@ enum EasyYouTubePage {
     })).filter(c=>c.text);
     const scope=document.querySelector('ytm-comments-header-renderer,ytd-comments,ytm-engagement-panel');
     const disabled=/댓글.*(?:사용 중지|사용할 수 없)|comments are turned off|コメント.*無効/i.test(scope?.querySelector('ytm-message-renderer,ytd-message-renderer,[class*=disabled]')?.textContent||'');
-    return {channelName,channelURL:channelURL(owner?.getAttribute('href')),channelAvatar,comments,disabled,totalCommentCount:readTotalCommentCount()};
+    return {channelName,channelURL:channelURL(owner?.getAttribute('href'))||channelURL(metadataURL),channelAvatar,comments,disabled,totalCommentCount:readTotalCommentCount()};
   };
   window.__rivoOfficialPlayer = {
     close() { closeCurrent?.(); },
@@ -355,14 +361,37 @@ enum EasyYouTubePage {
       window.addEventListener('resize',resizePlayer);window.visualViewport?.addEventListener('resize',resizePlayer);resizePlayer();
       const clock=value=>{const n=Number.isFinite(value)?Math.floor(Math.max(0,value)):0;return n>=3600?`${Math.floor(n/3600)}:${String(Math.floor(n/60)%60).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`:`${Math.floor(n/60)}:${String(n%60).padStart(2,'0')}`;};
       const say=text=>{if(status.textContent!==text)status.textContent=text;};
+      let channelRequest=null, embeddedChannel=null;
+      const requestChannel=async()=>{
+        if(channelRequest || !ready || !/^[\w-]{11}$/.test(videoId))return;
+        channelRequest=new AbortController();
+        try {
+          const endpoint=new URL('https://www.youtube.com/oembed');
+          endpoint.searchParams.set('url','https://www.youtube.com/watch?v='+videoId);
+          endpoint.searchParams.set('format','json');
+          const response=await fetch(endpoint,{credentials:'omit',signal:channelRequest.signal});
+          if(!response.ok)return;
+          const data=await response.json();
+          if(closed || typeof data.author_url!=='string')return;
+          const url=channelURL(data.author_url);
+          if(!url)return;
+          embeddedChannel={url,name:typeof data.author_name==='string'?data.author_name.trim():''};
+          updateDetails(true);
+        } catch(_) { /* Keep playback available if YouTube withholds the channel. */ }
+      };
       const updateDetails=(force=false)=>{
         if(closed||contentInactive()||document.visibilityState==='hidden')return;
         const now=Date.now(),needsComments=!commentCache.size&&!details.disabled&&totalCommentCount!=='0개';
         if(!force&&(now-lastDetailsRead<1000||(!detailsDirty&&
-          (!needsComments&&!commentsRequestAt&&details.channelName))))return;
+          (!needsComments&&!commentsRequestAt&&details.channelURL&&details.channelName))))return;
         lastDetailsRead=now;detailsDirty=false;
-        details=readDetails(shown+5);
-        if(details.channelName&&details.channelURL){channel.disabled=false;channelHint.hidden=false;channelArrow.hidden=false;channel.setAttribute('aria-label',`${details.channelName}, 채널 영상 보기`);if(channelName.textContent!==details.channelName)channelName.textContent=details.channelName;}
+        details=readDetails(videoId,player,shown+5);
+        if(embeddedChannel){
+          details.channelURL ||= embeddedChannel.url;
+          details.channelName ||= embeddedChannel.name;
+        }else if(!details.channelURL || !details.channelName){void requestChannel();}
+        if(details.channelName && channelName.textContent!==details.channelName)channelName.textContent=details.channelName;
+        if(details.channelName&&details.channelURL){channel.disabled=false;channelHint.hidden=false;channelArrow.hidden=false;channel.setAttribute('aria-label',`${details.channelName}, 채널 영상 보기`);}
         if(details.channelAvatar){if(avatar.getAttribute('src')!==details.channelAvatar){avatar.hidden=false;avatar.src=details.channelAvatar;}}
         else {avatar.hidden=true;avatar.removeAttribute('src');}
         for(const c of details.comments){const key=c.author+'\n'+c.text;commentCache.set(key,c);}
@@ -401,7 +430,7 @@ enum EasyYouTubePage {
         const current=player.getCurrentTime(),duration=player.getDuration(),label=`${clock(current)} / ${clock(duration)}`;if(time.textContent!==label)time.textContent=label;
         seek.max=Math.max(1,Number.isFinite(duration)?duration:0);seek.disabled=!(duration>0);if(!seeking)seek.value=current;seek.setAttribute('aria-valuetext',time.textContent);updateSpeed(player.getPlaybackRate());
       };
-      const close=()=>{if(closed)return;closed=true;for(const event of ['fullscreenchange','webkitfullscreenchange'])screen.removeEventListener(event,fullscreenChanged);clearInterval(timer);detailsObserver.disconnect();resizeObserver?.disconnect();window.removeEventListener('resize',resizePlayer);window.visualViewport?.removeEventListener('resize',resizePlayer);player?.destroy();if(activePlayer===player)activePlayer=null;host.remove();document.body.inert=previousInert;window.dispatchEvent(new Event('rivo-official-player-closed'));if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});closeCurrent=null;};
+      const close=()=>{if(closed)return;closed=true;channelRequest?.abort();for(const event of ['fullscreenchange','webkitfullscreenchange'])screen.removeEventListener(event,fullscreenChanged);clearInterval(timer);detailsObserver.disconnect();resizeObserver?.disconnect();window.removeEventListener('resize',resizePlayer);window.visualViewport?.removeEventListener('resize',resizePlayer);player?.destroy();if(activePlayer===player)activePlayer=null;host.remove();document.body.inert=previousInert;window.dispatchEvent(new Event('rivo-official-player-closed'));if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});closeCurrent=null;};
       closeCurrent=close;
       seek.oninput=()=>{seeking=true;};seek.onchange=()=>{seeking=false;player.seekTo(Math.max(0,Math.min(Number(seek.value),player.getDuration())),true);};
       const updateSpeed = rate => {

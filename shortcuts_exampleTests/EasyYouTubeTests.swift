@@ -129,8 +129,9 @@ final class EasyYouTubeTests: XCTestCase {
         let swipe = try XCTUnwrap(browser.launcherSwipe(for: web))
         XCTAssertTrue(web.gestureRecognizers?.contains(swipe.pan) == true)
         XCTAssertFalse(web.allowsBackForwardNavigationGestures)
+        var swipePoint = CGPoint(x: 450, y: 450)
         func prepare() async throws {
-            swipe.prepare(at: CGPoint(x:450,y:450))
+            swipe.prepare(at: swipePoint)
             for _ in 0..<40 { if swipe.eligible { return }; try await Task.sleep(for:.milliseconds(25)) }
             XCTFail("Native page swipe did not receive its geometric hit test")
         }
@@ -150,6 +151,13 @@ final class EasyYouTubeTests: XCTestCase {
         (()=>{const r=document.querySelector('[data-rivo-official-player]').shadowRoot,f=r.querySelector('iframe').getBoundingClientRect();return window.__rivoLauncherCanPageAt((f.left+f.width/2)/innerWidth,(f.top+f.height/2)/innerHeight) && !window.__rivoLauncherCanPageAt((f.left+f.width/2)/innerWidth,(f.bottom-20)/innerHeight)})()
         """) as? Bool
         XCTAssertEqual(frameGuard,true)
+        // Use the video surface. Depending on text size, a fixed point can land on its seek bar.
+        let center = try await web.evaluateJavaScript("""
+        (()=>{const f=document.querySelector('[data-rivo-official-player]').shadowRoot.querySelector('iframe').getBoundingClientRect();
+        return [(f.left+f.width/2)/innerWidth,(f.top+f.height/2)/innerHeight];})()
+        """)
+        let fractions = try XCTUnwrap(center as? [Double])
+        swipePoint = CGPoint(x: fractions[0] * web.bounds.width, y: fractions[1] * web.bounds.height)
         try await prepare();swipe.finish(translation:CGPoint(x:-300,y:0))
         try await prepare();swipe.finish(translation:CGPoint(x:300,y:0))
         var progress:[CGFloat]=[],endings:[Bool]=[]
@@ -268,6 +276,34 @@ final class EasyYouTubeTests: XCTestCase {
         _ = try await web.evaluateJavaScript("window.__rivoOfficialPlayer.open({videoId:'dQw4w9WgXcQ',onChannel:url=>window.rivoChannelTarget=url});document.querySelector('[data-rivo-official-player]').shadowRoot.getElementById('channel').click();true")
         let channel = try await web.evaluateJavaScript("window.rivoChannelTarget") as? String
         XCTAssertEqual(channel, "https://m.youtube.com/@rivo/videos")
+        _ = try await web.evaluateJavaScript("""
+        document.querySelectorAll('ytm-slim-owner-renderer, .slim-video-owner-icon, .slim-owner-channel-name').forEach(n=>n.remove());
+        window.ytInitialPlayerResponse={videoDetails:{videoId:'dQw4w9WgXcQ',channelId:'UCabcdefghijklmnopqrstuv',author:'대체 채널'}};
+        window.__rivoOfficialPlayer.open({videoId:'dQw4w9WgXcQ',onChannel:url=>window.rivoChannelTarget=url});
+        document.querySelector('[data-rivo-official-player]').shadowRoot.getElementById('channel').click();true
+        """)
+        let fallback = try await web.evaluateJavaScript("window.rivoChannelTarget") as? String
+        XCTAssertEqual(fallback, "https://m.youtube.com/channel/UCabcdefghijklmnopqrstuv/videos")
+
+        // Some watch pages supply a name without a link. A stale response from the previous video must not win.
+        _ = try await web.evaluateJavaScript("""
+        window.ytInitialPlayerResponse.videoDetails.videoId='aaaaaaaaaaa';
+        window.rivoChannelTarget=null;window.rivoChannelRequests=[];
+        window.fetch=async (url, options)=>{
+          window.rivoChannelRequests.push([url.hostname,url.searchParams.get('url'),options.credentials]);
+          return {ok:true,json:async()=>({author_name:'공개 채널',author_url:'https://www.youtube.com/@public-channel'})};
+        };
+        window.__rivoOfficialPlayer.open({videoId:'dQw4w9WgXcQ',onChannel:url=>window.rivoChannelTarget=url});true
+        """)
+        try await waitForLogin(web, expression: "document.querySelector('[data-rivo-official-player]')?.shadowRoot.getElementById('channel')?.disabled===false")
+        let publicChannel = try await web.evaluateJavaScript("""
+        document.querySelector('[data-rivo-official-player]').shadowRoot.getElementById('channel').click();
+        window.rivoChannelTarget
+        """) as? String
+        XCTAssertEqual(publicChannel, "https://m.youtube.com/@public-channel/videos")
+        let requests = try await web.evaluateJavaScript("window.rivoChannelRequests") as? [[String]]
+        XCTAssertEqual(requests, [["www.youtube.com", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "omit"]])
+
     }
 
     /// A launcher page the user has left is inactive: a player that becomes ready there does not autoplay,
