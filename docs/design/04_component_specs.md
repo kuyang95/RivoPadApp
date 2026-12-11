@@ -51,6 +51,7 @@
 ## VcActionRow — 목록 한 줄 (가장 많이 쓰는 카드)
 
 - 구현: `VisionCraftHomeUI.swift` `VisionCraftHomeActionList(items:useLogoAccents:)` (홈 목록), `VisionCraftDialogs.swift` `VisionCraftDialogOptionRow(title:subtitle:systemImage:isPrimary:isEnabled:badge:showsIconTile:accent:action:)` (다이얼로그 안)
+- 다이얼로그 옵션 행은 VoiceOver에 버튼 한 개로 표시되며, 활성화하면 터치할 때와 같은 동작을 실행한다.
 - 생김새: VcSoftSurface + 모서리 22, 최소 높이 88, 안쪽 20/18, 요소 간격 16. 왼쪽 VcIconTile Large(다이얼로그·카테고리) 또는 회색 28pt 아이콘(홈 목록형), 가운데 제목(18 SemiBold)과 설명(16 보조글자), 오른쪽 VcChevron.
 - 상태: 눌림. `badge`(`VisionCraftActionItem.badge` / `VisionCraftDialogOptionRow.badge`)가 있으면 테두리가 강조색이 되고 화살표 자리에 VcBadge. `isPrimary`도 테두리 강조색. `isEnabled == false`면 아이콘 칸·글자를 흐리게.
 - 스크린리더: "제목. 설명"(뱃지가 있으면 "제목, 뱃지. 설명") 한 덩어리, 역할 버튼.

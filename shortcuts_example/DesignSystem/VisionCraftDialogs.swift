@@ -225,7 +225,6 @@ struct VisionCraftDialogOptionRow: View {
         }
         .buttonStyle(VisionCraftHomePressStyle())
         .disabled(!isEnabled)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityAddTraits(.isButton)
     }
