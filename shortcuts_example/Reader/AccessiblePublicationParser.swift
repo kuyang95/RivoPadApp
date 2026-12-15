@@ -491,13 +491,13 @@ nonisolated enum AccessiblePublicationParser {
 
     private static func nccPages(archive: EPUBArchive, path: String) -> [PublicationNavigationItem] {
         guard let html = try? archive.text(at: path) else { return [] }
-        return regexGroups(pattern: #"<span\b([^>]*)>(.*?)</span>"#, in: html)
+        return regexGroups(pattern: #"(?:(<a\b[^>]*>)\s*)?<span\b([^>]*)>(.*?)</span>"#, in: html)
             .enumerated().compactMap { index, match in
-                guard match.count == 3, let classes = attribute("class", in: match[1]),
+                guard match.count == 4, let classes = attribute("class", in: match[2]),
                       classes.split(whereSeparator: \.isWhitespace).contains(where: {
                           ["page-normal", "page-front", "page-special"].contains(String($0))
-                      }), let href = firstAnchorHref(in: match[2]) else { return nil }
-                return PublicationNavigationItem(id: "page-\(index)", label: fallbackText(match[2]),
+                      }), let href = firstAnchorHref(in: match[3]) ?? attribute("href", in: match[1]) else { return nil }
+                return PublicationNavigationItem(id: "page-\(index)", label: fallbackText(match[3]),
                     href: resolveReference(href, relativeTo: path), depth: 0, playOrder: nil)
             }
     }
