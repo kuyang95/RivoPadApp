@@ -106,17 +106,17 @@ nonisolated enum AccessiblePublicationParser {
             archive: archive,
             path: nccPath
         )
+        let pages = nccPages(archive: archive, path: nccPath)
         let smilPaths = daisy202SMILPaths(
             archive: archive,
             nccPath: nccPath,
-            navigation: ncc.navigation
+            navigation: ncc.navigation + pages
         )
         let overlays =
             EPUBMediaOverlayParser.parseResult(
                 archive: archive,
                 paths: smilPaths,
-                fallbackTextDocumentPath:
-                    nccPath
+                allowAudioOnly: true
             )
         var documentPaths =
             overlays.referencedTextPaths
@@ -132,7 +132,7 @@ nonisolated enum AccessiblePublicationParser {
         let chapters = try chapters(
             archive: archive,
             paths: documentPaths,
-            titleByPath: titleByPath
+            titleByPath: titleByPath, overlays: overlays.items
         )
         guard !chapters.isEmpty else {
             throw AccessiblePublicationParserError
@@ -161,7 +161,8 @@ nonisolated enum AccessiblePublicationParser {
             mediaOverlayItems:
                 overlays.items,
             navigationItems:
-                ncc.navigation
+                ncc.navigation,
+            pageListItems: pages, navigationTargets: overlays.targets
         )
     }
 
@@ -244,7 +245,7 @@ nonisolated enum AccessiblePublicationParser {
         let overlays =
             EPUBMediaOverlayParser.parseResult(
                 archive: archive,
-                paths: smilPaths
+                paths: smilPaths, allowAudioOnly: true
             )
         let navigationDocumentPaths =
             unique(
@@ -284,7 +285,7 @@ nonisolated enum AccessiblePublicationParser {
         var parsedChapters = try chapters(
             archive: archive,
             paths: documentPaths,
-            titleByPath: titleByPath
+            titleByPath: titleByPath, overlays: overlays.items
         )
         if parsedChapters.isEmpty,
            !navigationDocumentPaths.isEmpty,
@@ -294,7 +295,7 @@ nonisolated enum AccessiblePublicationParser {
                 archive: archive,
                 paths:
                     navigationDocumentPaths,
-                titleByPath: titleByPath
+                titleByPath: titleByPath, overlays: overlays.items
             )
         }
         guard !parsedChapters.isEmpty else {
@@ -326,19 +327,29 @@ nonisolated enum AccessiblePublicationParser {
             navigationItems:
                 navigation.navigation,
             pageListItems:
-                navigation.pageList
+                navigation.pageList, navigationTargets: overlays.targets
         )
     }
 
     private static func chapters(
         archive: EPUBArchive,
         paths: [String],
-        titleByPath: [String: String]
+        titleByPath: [String: String], overlays: [EPUBMediaOverlayItem]
     ) throws -> [EPUBChapter] {
         var result: [EPUBChapter] = []
-        for (index, path) in unique(paths)
-            .enumerated()
-        where archive.contains(path) {
+        let byPath = Dictionary(grouping: overlays, by: \.textPath)
+        for (index, path) in unique(paths).enumerated() {
+            if path.hasSuffix(".rivo-audio"), let clips = byPath[path] {
+                var anchors: [String: Int] = [:]
+                let labels = clips.enumerated().map { position, clip in
+                    if let id = clip.textFragmentID { anchors[id] = position }
+                    return "\((clip.audioPath as NSString).lastPathComponent) · \(position + 1)"
+                }
+                result.append(EPUBChapter(id: "audio-\(index)", title: titleByPath[path] ?? labels[0],
+                    href: path, text: labels.joined(separator: "\n\n"), fragmentSegmentIndexes: anchors))
+                continue
+            }
+            guard archive.contains(path) else { continue }
             let data = try archive.data(at: path)
             let extractor = EPUBHTMLTextDelegate()
             let didParse = (
@@ -374,14 +385,7 @@ nonisolated enum AccessiblePublicationParser {
             guard !text.isEmpty else {
                 continue
             }
-            let fragmentIndexes = didParse
-                ? EPUBBookParser
-                    .fragmentSegmentIndexes(
-                        text: text,
-                        fragmentTexts:
-                            extractor.fragmentTexts
-                    )
-                : [:]
+            let fragmentIndexes = didParse ? extractor.fragmentSegmentIndexes : [:]
             result.append(
                 EPUBChapter(
                     id: "publication-\(index)-\(path)",
@@ -483,6 +487,19 @@ nonisolated enum AccessiblePublicationParser {
                 .last?.lowercased()
                 != "master.smil"
         }
+    }
+
+    private static func nccPages(archive: EPUBArchive, path: String) -> [PublicationNavigationItem] {
+        guard let html = try? archive.text(at: path) else { return [] }
+        return regexGroups(pattern: #"<span\b([^>]*)>(.*?)</span>"#, in: html)
+            .enumerated().compactMap { index, match in
+                guard match.count == 3, let classes = attribute("class", in: match[1]),
+                      classes.split(whereSeparator: \.isWhitespace).contains(where: {
+                          ["page-normal", "page-front", "page-special"].contains(String($0))
+                      }), let href = firstAnchorHref(in: match[2]) else { return nil }
+                return PublicationNavigationItem(id: "page-\(index)", label: fallbackText(match[2]),
+                    href: resolveReference(href, relativeTo: path), depth: 0, playOrder: nil)
+            }
     }
 
     private static func parseNCC(

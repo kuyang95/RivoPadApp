@@ -124,9 +124,10 @@ nonisolated enum PublicationNavigationResolver {
         for item: PublicationNavigationItem,
         in book: EPUBBook
     ) -> PublicationNavigationLocation? {
-        guard let href = item.href else {
+        guard let original = item.href else {
             return nil
         }
+        let href = book.navigationTargets[original] ?? original
         let parts = href.split(
             separator: "#",
             maxSplits: 1,

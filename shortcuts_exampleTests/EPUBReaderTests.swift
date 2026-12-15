@@ -6,6 +6,19 @@ import zlib
 @testable import shortcuts_example
 
 final class EPUBReaderTests: XCTestCase {
+    func testDaisyAudioOnlyPreservesStandaloneAndNestedClips() throws {
+        let data = try ZIPFixture.make(entries: [
+            ZIPFixtureEntry(path: "book.opf", data: Data(#"<package><metadata><title>Audio</title></metadata><manifest><item id="s" href="ch.smil" media-type="application/smil"/></manifest><spine><itemref idref="s"/></spine></package>"#.utf8), compressionMethod: 0),
+            ZIPFixtureEntry(path: "ch.smil", data: Data(#"<smil><body><seq><audio id="a" src="a.mp3" clipBegin="0s" clipEnd="2s"/><par id="p"><seq><audio src="a.mp3" clipBegin="2s" clipEnd="4s"/><audio src="b.mp3" clipEnd="1s"/></seq></par></seq></body></smil>"#.utf8), compressionMethod: 0),
+            ZIPFixtureEntry(path: "a.mp3", data: Data([1]), compressionMethod: 0),
+            ZIPFixtureEntry(path: "b.mp3", data: Data([2]), compressionMethod: 0)
+        ])
+        let book = try AccessiblePublicationParser.parse(data: data)
+        XCTAssertEqual(book.format, .daisy3)
+        XCTAssertEqual(book.mediaOverlayItems.map(\.audioPath), ["a.mp3", "a.mp3", "b.mp3"])
+        XCTAssertEqual(EPUBReadAloudSequence.steps(for: book).compactMap(\.audioItemIndex), [0, 1, 2])
+    }
+
     func testParsesEPUB3MetadataNavigationAndReadingOrder()
         throws
     {

@@ -77,6 +77,7 @@ nonisolated struct EPUBBook: Equatable, Sendable {
         [PublicationNavigationItem]
     let pageListItems:
         [PublicationNavigationItem]
+    let navigationTargets: [String: String]
 
     init(
         format:
@@ -91,7 +92,8 @@ nonisolated struct EPUBBook: Equatable, Sendable {
         navigationItems:
             [PublicationNavigationItem] = [],
         pageListItems:
-            [PublicationNavigationItem] = []
+            [PublicationNavigationItem] = [],
+        navigationTargets: [String: String] = [:]
     ) {
         self.format = format
         self.identifier = identifier
@@ -103,6 +105,7 @@ nonisolated struct EPUBBook: Equatable, Sendable {
             mediaOverlayItems
         self.navigationItems =
             navigationItems
+        self.navigationTargets = navigationTargets
         self.pageListItems =
             pageListItems
     }
@@ -1737,35 +1740,21 @@ nonisolated final class EPUBHTMLTextDelegate:
         guard !segments.isEmpty else {
             return [:]
         }
-        let source = buffer as NSString
+        // Compare source offsets once instead of normalizing a prefix for every anchor.
+        var starts: [Int] = []
+        var length = 0
+        for line in buffer.components(separatedBy: .newlines) {
+            if !Self.normalizeLine(line).isEmpty { starts.append(length + (line as NSString).length) }
+            length += (line as NSString).length + 1
+        }
         var indexes: [String: Int] = [:]
-        for (fragmentID, rawOffset)
-            in fragmentUTF16Offsets {
-            let offset = min(
-                max(0, rawOffset),
-                source.length
-            )
-            let prefix = source.substring(to: offset)
-            let rawLines = prefix.components(
-                separatedBy: .newlines
-            )
-            let normalizedPrefixLines =
-                rawLines.map(Self.normalizeLine)
-            let completedOrCurrentCount =
-                normalizedPrefixLines
-                    .filter { !$0.isEmpty }
-                    .count
-            let isInsideCurrentSegment =
-                normalizedPrefixLines.last?
-                .isEmpty == false
-            let proposedIndex =
-                isInsideCurrentSegment
-                ? completedOrCurrentCount - 1
-                : completedOrCurrentCount
-            indexes[fragmentID] = min(
-                max(0, proposedIndex),
-                segments.count - 1
-            )
+        for (id, offset) in fragmentUTF16Offsets {
+            var low = 0, high = starts.count
+            while low < high {
+                let mid = (low + high) / 2
+                if starts[mid] < offset { low = mid + 1 } else { high = mid }
+            }
+            indexes[id] = min(low, segments.count - 1)
         }
         return indexes
     }
@@ -1789,6 +1778,9 @@ nonisolated final class EPUBHTMLTextDelegate:
         }
         if Self.blockElements.contains(name) {
             appendLineBreak()
+        }
+        if name == "img", let alt = attributeDict["alt"], !alt.isEmpty {
+            buffer += " " + alt + " "
         }
         if let fragmentID =
                 attributeDict["id"]?

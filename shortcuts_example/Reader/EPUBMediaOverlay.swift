@@ -21,6 +21,7 @@ nonisolated struct EPUBMediaOverlayParseResult:
 {
     let items: [EPUBMediaOverlayItem]
     let referencedTextPaths: [String]
+    let targets: [String: String]
 }
 
 nonisolated enum EPUBSMILClock {
@@ -123,12 +124,12 @@ nonisolated enum EPUBMediaOverlayParser {
     static func parseResult(
         archive: EPUBArchive,
         paths: [String],
-        fallbackTextDocumentPath:
-            String? = nil
+        allowAudioOnly: Bool = false
     ) -> EPUBMediaOverlayParseResult {
         var items: [EPUBMediaOverlayItem] = []
         var referencedTextPaths: [String] = []
         var seenTextPaths: Set<String> = []
+        var targets: [String: String] = [:]
         for path in paths
         where archive.contains(path) {
             guard let data = try? archive.data(
@@ -151,11 +152,9 @@ nonisolated enum EPUBMediaOverlayParser {
                         source,
                         relativeTo: path
                     )
-                } else if let fallback =
-                            fallbackTextDocumentPath,
-                          archive.contains(fallback) {
+                } else if allowAudioOnly, rawItem.audioSource != nil {
                     text = ResolvedReference(
-                        path: fallback,
+                        path: path + ".rivo-audio",
                         fragment:
                             syntheticFragmentID(
                                 smilPath: path,
@@ -168,7 +167,12 @@ nonisolated enum EPUBMediaOverlayParser {
                 guard let text else {
                     continue
                 }
-                if archive.contains(text.path),
+                let target = text.path + (text.fragment.map { "#" + $0 } ?? "")
+                for key in [path, path + "#" + rawItem.id, path + "#" + (rawItem.parentID ?? rawItem.id)]
+                where targets[key] == nil {
+                    targets[key] = target
+                }
+                if (archive.contains(text.path) || text.path == path + ".rivo-audio"),
                    seenTextPaths
                     .insert(text.path).inserted {
                     referencedTextPaths.append(
@@ -219,7 +223,7 @@ nonisolated enum EPUBMediaOverlayParser {
         return EPUBMediaOverlayParseResult(
             items: items,
             referencedTextPaths:
-                referencedTextPaths
+                referencedTextPaths, targets: targets
         )
     }
 
@@ -287,6 +291,7 @@ private nonisolated final class SMILXMLDelegate:
 {
     struct RawItem {
         let id: String
+        var parentID: String? = nil
         let textSource: String?
         let audioSource: String?
         let clipBegin: String?
@@ -363,10 +368,16 @@ private nonisolated final class SMILXMLDelegate:
                     source
             }
         case "audio":
-            guard !parallels.isEmpty,
-                  let source =
+            guard let source =
                     attributeDict["src"],
                   !source.isEmpty else {
+                return
+            }
+            if parallels.isEmpty {
+                let id = attributeDict["id"] ?? "audio-\(items.count)"
+                items.append(RawItem(id: id, textSource: nil, audioSource: source,
+                    clipBegin: attributeDict["clipBegin"] ?? attributeDict["clip-begin"],
+                    clipEnd: attributeDict["clipEnd"] ?? attributeDict["clip-end"], playOrder: nil))
                 return
             }
             parallels[
@@ -435,8 +446,8 @@ private nonisolated final class SMILXMLDelegate:
                             ? parallel.id
                             : "\(parallel.id)-audio-\(index)"
                         ),
-                    textSource:
-                        parallel.textSource,
+                    parentID: parallel.id,
+                    textSource: parallel.textSource,
                     audioSource: audio.source,
                     clipBegin:
                         audio.clipBegin,
