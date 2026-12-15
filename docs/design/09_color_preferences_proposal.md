@@ -2,7 +2,7 @@
 
 2026-12-11 · 설계 초안 · 참고한 작업본은 리보패드 `e71174e1`, 리보탭 `a618595`이다. 아래의 새 설정과 동작은 구현 제안이다.
 
-첫 구현에서는 홈·설정, 텍스트뷰어, 리모컨 조작 메뉴가 같은 17개 프리셋을 공유한다. 설정 이름과 현재 동작은 [전체 설정](05_screen_specs.md)과 [앱 테마](03_design_tokens.md)를 따른다. 사용자 지정 색 입력, 즐겨찾기 순환과 미디어·문서 전반의 적용은 아래의 후속 설계에 해당한다.
+홈·설정, 텍스트뷰어, 리모컨 조작 메뉴, 문서 작업과 편집, 미디어 6개 기능, AI 대화, 비전링크, 카메라·사진 분석·문서 스캔의 조작부와 OCR 결과가 같은 17개 프리셋을 공유한다. 카메라 영상, 돋보기 필터와 비전링크로 받은 영상·파일은 별도로 유지한다. 설정 이름과 현재 동작은 [전체 설정](05_screen_specs.md)과 [앱 테마](03_design_tokens.md)를 따른다. 사용자 지정 색 입력과 즐겨찾기 순환은 아래의 후속 설계에 해당한다.
 
 ## 사용자가 고르는 것
 
@@ -24,7 +24,7 @@
 |---|---|
 | 리보패드 `AppThemeMode`·`VisionCraftUI`, 리보탭 `AppThemeController`·`MainActivityTheme`·XML 주야간 리소스 | 시스템·라이트·다크는 기존 외형을 선택한다. 사용자 조합은 별도 저장한다. 새 조합을 켜고 꺼도 이전 외형으로 돌아올 수 있어야 한다. |
 | 리보패드 `LocalDocumentColorTheme.all`, 리보탭 `Constants.kt`의 `colorSets` | 기존 텍스트용 16쌍을 공통 카탈로그에 대응시킨다. ‘짙은 회색·노랑’과 ‘검정·노랑’은 서로 다른 조합이다. Android의 별도 배열 `colorSets2`도 실제 소비 경로별로 매핑하고 배열 번호를 공유하지 않는다. |
-| 런처의 Ratio·카테고리형 팔레트와 양쪽 `AccessibleWebTheme` | 웹에 전달하는 일부 색과 `scheme`은 현재 Ratio·다크를 기준으로 한다. 런처 배치 선택과 색 조합 선택을 독립시켜, 같은 배치에서 색만 바꿀 수 있게 한다. |
+| 런처의 Ratio·카테고리형 팔레트와 양쪽 `AccessibleWebTheme` | 웹 색상 통일을 켜면 공통 색 조합을 우선하고 기본 색상에서는 기존 웹 팔레트를 사용한다. 런처 배치 선택과 색 조합 선택을 독립시켜, 같은 배치에서 색만 바꿀 수 있게 한다. |
 | iPad `EPUBReaderTheme`, Android `ReaderAppearanceStore`·`ReaderTheme` | 책의 라이트·세피아·다크와 낭독 강조 등 기존 읽기 선택을 마이그레이션 대상으로 둔다. 홈에 내장된 책 화면도 함께 본다. |
 | iPad `MagnifierDisplayPreferenceStore`·`MagnifierViewController`, Android `RVCameraXActivity`·`CapturedPhotoProcessor` | 양쪽에 화면 조절을 반영한 사진 저장 경로가 있다. 전역 UI 색 변경으로 저장 결과가 달라지면 회귀다. 현재 돋보기 필터·반전·임곗값과 촬영 경로를 보존한다. |
 

@@ -44,17 +44,18 @@ private struct ListeningPodcastPageLayout: Layout {
 }
 
 private enum ListeningAppearance {
-    static let text = VisionCraftUI.fixedColor(0xF4F5EF)
-    static let secondary = VisionCraftUI.fixedColor(0xD4DFD8)
-    static let accent = VisionCraftUI.fixedColor(0xCCE7D3)
-    static let ink = VisionCraftUI.fixedColor(0x14271E)
+    static let overlay = HomeColorRole.foreground.media(0xFFFFFF)
+    static let text = HomeColorRole.foreground.media(0xF4F5EF)
+    static let secondary = HomeColorRole.hint.media(0xD4DFD8)
+    static let accent = HomeColorRole.foreground.media(0xCCE7D3)
+    static let ink = HomeColorRole.background.media(0x14271E)
 }
 private struct ListeningPillStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.visionCraftAndroidText(20, weight: .medium).foregroundStyle(ListeningAppearance.text)
             .padding(.horizontal, 18).padding(.vertical, 14).frame(minHeight: 56)
-            .background(.white.opacity(configuration.isPressed ? 0.16 : 0.07), in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.3)))
+            .background(HomeColorRole.gradientStart.media(0xFFFFFF, opacity: configuration.isPressed ? 0.16 : 0.07), in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(HomeColorRole.foreground.media(0xFFFFFF, opacity: 0.3)))
             .contentShape(RoundedRectangle(cornerRadius: 18))
     }
 }
@@ -178,7 +179,7 @@ struct ListeningView: View {
         }
         .overlay { if moreVisible, model.current != nil { moreDialog } }
         .scrollDismissesKeyboard(.interactively)
-        .background(embedded ? Color.clear : VisionCraftUI.fixedColor(0x101C17))
+        .background(embedded ? Color.clear : HomeColorRole.background.media(0x101C17))
         .foregroundStyle(ListeningAppearance.text).environment(\.colorScheme, .dark)
         .environment(\.listeningImagesActive, active && scenePhase == .active)
         .toolbar(.hidden, for: .navigationBar)
@@ -322,7 +323,7 @@ struct ListeningView: View {
             Image(systemName: "magnifyingglass").font(.system(size: 24)).accessibilityHidden(true)
             ZStack(alignment: .leading) {
                 if model.query.isEmpty {
-                    Text(verbatim: label).foregroundStyle(ListeningAppearance.secondary.opacity(0.8))
+                    Text(verbatim: label).foregroundStyle(HomeColorRole.hint.media(0xD4DFD8, opacity: 0.8))
                         .lineLimit(1).accessibilityHidden(true).allowsHitTesting(false)
                 }
                 TextField("", text: $model.query).focused($queryFocused).submitLabel(.search).onSubmit(search)
@@ -333,8 +334,8 @@ struct ListeningView: View {
                     .frame(width: 56, height: 56).background(ListeningAppearance.accent, in: Circle())
             }.buttonStyle(.plain).accessibilityLabel(text("listen.search"))
         }.foregroundStyle(ListeningAppearance.secondary).padding(.leading, 20).padding(.trailing, 8).padding(.vertical, 10)
-            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 22))
-            .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(queryFocused ? ListeningAppearance.accent : .white.opacity(0.4), lineWidth: queryFocused ? 2 : 1))
+            .background(HomeColorRole.gradientStart.media(0xFFFFFF, opacity: 0.07), in: RoundedRectangle(cornerRadius: 22))
+            .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(queryFocused ? ListeningAppearance.accent : HomeColorRole.hint.media(0xFFFFFF, opacity: 0.4), lineWidth: queryFocused ? 2 : 1))
     }
     private func tabButton(_ value: String, _ title: String, _ target: ReadingFocus) -> some View {
         let selected = model.tab == value
@@ -346,8 +347,8 @@ struct ListeningView: View {
         } label: {
             VStack(alignment: .leading, spacing: 18) {
                 Text(text(title)).visionCraftAndroidText(32, weight: .medium, relativeTo: .largeTitle)
-                    .foregroundStyle(selected ? ListeningAppearance.text : ListeningAppearance.secondary.opacity(0.65)).frame(maxWidth: .infinity, alignment: .leading)
-                Rectangle().fill(selected ? ListeningAppearance.accent : .white.opacity(0.24)).frame(height: selected ? 3 : 1)
+                    .foregroundStyle(selected ? ListeningAppearance.text : HomeColorRole.hint.media(0xD4DFD8, opacity: 0.65)).frame(maxWidth: .infinity, alignment: .leading)
+                Rectangle().fill(selected ? ListeningAppearance.accent : ListeningAppearance.overlay.opacity(0.24)).frame(height: selected ? 3 : 1)
             }.padding(.top, 8).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityFocused($readingFocus, equals: target)
@@ -383,7 +384,7 @@ struct ListeningView: View {
                     .accessibilityFocused($readingFocus, equals: target)
                 if item.kind == "podcast" { saveButton(item) }
             }
-            Rectangle().fill(.white.opacity(0.2)).frame(height: 1).accessibilityHidden(true)
+            Rectangle().fill(ListeningAppearance.overlay.opacity(0.2)).frame(height: 1).accessibilityHidden(true)
         }
     }
     @ViewBuilder private func saveButton(_ item: ListeningItem, expanded: Bool = false) -> some View {
@@ -440,8 +441,8 @@ struct ListeningView: View {
         Button { playerReadingFocus = .moreButton; morePage = .settings; moreVisible = true } label: {
             Image(systemName: "ellipsis").font(.system(size: 28))
                 .frame(width: 56, height: 56)
-                .background(.white.opacity(0.07), in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.3)))
+                .background(HomeColorRole.gradientStart.media(0xFFFFFF, opacity: 0.07), in: Circle())
+                .overlay(Circle().strokeBorder(HomeColorRole.foreground.media(0xFFFFFF, opacity: 0.3)))
                 .contentShape(Circle())
         }.buttonStyle(.plain).accessibilityLabel(text("listen.more"))
             .accessibilityHint(text("listen.more_hint"))
@@ -525,8 +526,8 @@ struct ListeningView: View {
         return Button { model.moveItem(direction) } label: {
             Image(systemName: direction < 0 ? "backward.end.fill" : "forward.end.fill").font(.system(size: spacious ? 36 : 30))
                 .frame(width: circleSize, height: circleSize)
-                .background(.white.opacity(0.07), in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.45), lineWidth: 1.5))
+                .background(HomeColorRole.gradientStart.media(0xFFFFFF, opacity: 0.07), in: Circle())
+                .overlay(Circle().strokeBorder(HomeColorRole.foreground.media(0xFFFFFF, opacity: 0.45), lineWidth: 1.5))
                 .frame(width: width, height: iconHeight).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(text(direction < 0 ? "listen.previous_station" : "listen.next_station"))
             .disabled(!enabled).opacity(enabled ? 1 : 0.38)
@@ -534,8 +535,8 @@ struct ListeningView: View {
     private func skipButton(_ seconds: Double, compact: Bool) -> some View {
         Button { model.skip(seconds) } label: {
             Image(systemName: seconds < 0 ? "gobackward.10" : "goforward.10").font(.system(size: 30))
-                .frame(width: 64, height: 64).background(.white.opacity(0.07), in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.45), lineWidth: 1.5))
+                .frame(width: 64, height: 64).background(HomeColorRole.gradientStart.media(0xFFFFFF, opacity: 0.07), in: Circle())
+                .overlay(Circle().strokeBorder(HomeColorRole.foreground.media(0xFFFFFF, opacity: 0.45), lineWidth: 1.5))
                 .frame(width: compact ? 64 : 80, height: compact ? 72 : 96).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(text(seconds < 0 ? "listen.skip_back" : "listen.skip_forward"))
             .disabled(model.duration <= 0).opacity(model.duration <= 0 ? 0.38 : 1)
@@ -557,7 +558,7 @@ struct ListeningView: View {
     private func chapterButton(_ direction: Int) -> some View {
         Button { model.moveChapter(direction) } label: {
             Image(systemName: direction < 0 ? "backward.end" : "forward.end").font(.system(size: 22))
-                .frame(width: 44, height: 44).background(.white.opacity(0.07), in: Circle())
+                .frame(width: 44, height: 44).background(HomeColorRole.gradientStart.media(0xFFFFFF, opacity: 0.07), in: Circle())
                 .frame(width: 48, height: 48).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(text(direction < 0 ? "listen.previous_chapter" : "listen.next_chapter"))
             .disabled(!model.canMoveChapter(direction)).opacity(model.canMoveChapter(direction) ? 1 : 0.38)
@@ -593,7 +594,7 @@ struct ListeningView: View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 22, weight: .medium))
                 .frame(width: 56, height: 56).contentShape(Circle())
-                .background(.white.opacity(0.06), in: Circle())
+                .background(ListeningAppearance.overlay.opacity(0.06), in: Circle())
         }.buttonStyle(.plain).accessibilityLabel(text(label))
     }
     private func moreRow(_ label: String, symbol: String, value: String? = nil, selected: Bool? = nil, action: @escaping () -> Void) -> some View {
@@ -613,12 +614,12 @@ struct ListeningView: View {
         case .settings:
             if model.current?.kind == "episode" {
                 moreRow("listen.episodes", symbol: "list.bullet.rectangle", value: String(model.playbackEpisodes.count)) { morePage = .episodes }
-                Divider().overlay(.white.opacity(0.1)).padding(.horizontal, 24)
+                Divider().overlay(ListeningAppearance.overlay.opacity(0.1)).padding(.horizontal, 24)
                 moreRow("listen.speed", symbol: "speedometer", value: speedValue(model.speed)) { morePage = .speed }
             } else {
                 moreRow("listen.schedule", symbol: "clock") { morePage = .schedule }
             }
-            Divider().overlay(.white.opacity(0.1)).padding(.horizontal, 24)
+            Divider().overlay(ListeningAppearance.overlay.opacity(0.1)).padding(.horizontal, 24)
             moreRow("listen.sleep", symbol: "moon", value: sleepValue) { morePage = .sleep }
         case .speed:
             ForEach([Float(1), 1.25, 1.5, 2], id: \.self) { speed in
@@ -639,7 +640,7 @@ struct ListeningView: View {
                     if morePage == .episodes || morePage == .schedule {
                         VStack(spacing: 0) {
                             moreHeader
-                            Divider().overlay(.white.opacity(0.1))
+                            Divider().overlay(ListeningAppearance.overlay.opacity(0.1))
                             ScrollView {
                                 if morePage == .episodes {
                                     LazyVStack(spacing: 0) {
@@ -654,7 +655,7 @@ struct ListeningView: View {
                                                     }
                                                 }.padding(.horizontal, 24).padding(.vertical, 18).contentShape(Rectangle())
                                             }.buttonStyle(.plain).accessibilityAddTraits(model.current?.id == episode.id ? .isSelected : [])
-                                            Divider().overlay(.white.opacity(0.1)).padding(.leading, 96)
+                                            Divider().overlay(ListeningAppearance.overlay.opacity(0.1)).padding(.leading, 96)
                                         }
                                     }
                                 } else if let item = model.current { programTimeline(item).padding(24) }
@@ -662,16 +663,16 @@ struct ListeningView: View {
                         }.frame(height: min(720, max(0, geometry.size.height - 48)))
                     } else {
                         ViewThatFits(in: .vertical) {
-                            VStack(spacing: 0) { moreHeader; Divider().overlay(.white.opacity(0.1)); VStack(spacing: 0) { moreSettings }.padding(.vertical, 8) }.fixedSize(horizontal: false, vertical: true)
+                            VStack(spacing: 0) { moreHeader; Divider().overlay(ListeningAppearance.overlay.opacity(0.1)); VStack(spacing: 0) { moreSettings }.padding(.vertical, 8) }.fixedSize(horizontal: false, vertical: true)
                             ScrollView { VStack(spacing: 0) { moreHeader; Divider(); moreSettings } }
                         }
                     }
                 }
                 .frame(width: min(640, max(0, geometry.size.width - 48)))
                 .frame(maxHeight: max(0, geometry.size.height - 48))
-                .background(VisionCraftUI.fixedColor(0x182820), in: RoundedRectangle(cornerRadius: 28))
+                .background(HomeColorRole.background.media(0x182820), in: RoundedRectangle(cornerRadius: 28))
                 .clipShape(RoundedRectangle(cornerRadius: 28))
-                .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(.white.opacity(0.14)))
+                .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(HomeColorRole.foreground.media(0xFFFFFF, opacity: 0.14)))
                 .foregroundStyle(ListeningAppearance.text)
             }
         }.accessibilityAddTraits(.isModal).accessibilityAction(.escape, back)

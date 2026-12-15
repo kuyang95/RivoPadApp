@@ -46,7 +46,7 @@ struct HWPHyperlinkSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 Section("연결 주소") {
                     TextField("https://example.com", text: $target)
                         .textInputAutocapitalization(.never)
@@ -54,7 +54,7 @@ struct HWPHyperlinkSheet: View {
                         .autocorrectionDisabled()
                         .accessibilityIdentifier("hwp-link-target")
                     Text((selection.text as NSString).substring(with: selection.range))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DocumentSecondary())
                         .lineLimit(2)
                 }
                 if let current = selection.target, let url = URL(string: current) {

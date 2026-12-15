@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Android `VcCamStatusOverlay`: 글자색 88% 면(`VisionCraftUI.overlay`), 모서리 14,
+/// Android `VcCamStatusOverlay`: 기본 글자색 88% 면 또는 조합 전경색 면, 모서리 14,
 /// 17pt Bold, 글자는 배경색. 진행 상태·안내를 사진 위 가운데에 띄운다(라이브 영역).
 struct VisionCraftCameraStatusBand: View {
     let text: String
@@ -17,7 +17,7 @@ struct VisionCraftCameraStatusBand: View {
             .frame(minHeight: 56)
             .frame(maxWidth: 360)
             .background(
-                VisionCraftUI.overlay,
+                VisionCraftCameraUI.statusBand,
                 in: RoundedRectangle(cornerRadius: 14, style: .continuous)
             )
             .accessibilityAddTraits(isLive ? .updatesFrequently : [])
@@ -148,5 +148,51 @@ enum CameraImageDescriber {
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in
             image.draw(in: CGRect(origin: .zero, size: size))
         }
+    }
+}
+
+extension AppRoute {
+    var usesCameraColors: Bool {
+        switch self {
+        case .magnifier, .liveTextReader, .imageDescriptionCamera, .cameraAskAI,
+             .photoReview, .imageAnalysisPhoto, .documentScanning, .OCRResult:
+            true
+        default:
+            false
+        }
+    }
+}
+
+extension ShortcutRouter.IntentEvent {
+    var usesCameraColors: Bool {
+        switch self {
+        case .importImage, .documentScanning: true
+        default: false
+        }
+    }
+}
+
+extension View {
+    // Include the route toolbar and UIKit children, even when entering from a shortcut.
+    @ViewBuilder
+    func cameraAppearance(enabled: Bool) -> some View {
+        if enabled {
+            self.modifier(CameraAppearance()).homeColorPreference()
+        } else {
+            self
+        }
+    }
+}
+
+private struct CameraAppearance: ViewModifier {
+    @Environment(\.homeColorIndex) private var index
+    @Environment(\.colorScheme) private var systemScheme
+
+    func body(content: Content) -> some View {
+        let scheme = DocumentPalette.scheme(index)
+        content
+            .foregroundStyle(index >= 0 ? AnyShapeStyle(VisionCraftUI.primaryText) : AnyShapeStyle(.primary))
+            .toolbarColorScheme(scheme, for: .navigationBar)
+            .environment(\.colorScheme, scheme ?? systemScheme)
     }
 }

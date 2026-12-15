@@ -46,7 +46,7 @@ enum AIAccountAppearance {
       document.documentElement.toggleAttribute('data-rivo-ai-code-stage', loginConfig.enabled && codeStage);
       if (!known || !loginConfig.enabled) { loginStyle?.remove(); loginStyle = null; return; }
       if (!loginStyle) { loginStyle = document.createElement('style'); document.documentElement.appendChild(loginStyle); }
-      const p = loginConfig.palette === 'light' ? {bg:'#FFFFFF',surface:'#F0F2F5',text:'#283546',edge:'#536176',link:'#704000'} : window.__rivoWebTheme;
+      const p = !window.__rivoWebTheme?.custom && loginConfig.palette === 'light' ? {bg:'#FFFFFF',surface:'#F0F2F5',text:'#283546',edge:'#536176',link:'#704000'} : window.__rivoWebTheme;
       if (!p) return;
       const scale = document.documentElement.currentCSSZoom || parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
       const availableHeight = Math.floor((window.visualViewport?.height || innerHeight) / scale);
@@ -57,7 +57,7 @@ enum AIAccountAppearance {
         html[data-rivo-ai-login] form :is(label,p,a) {font-size:20px!important;line-height:1.7!important;}
         html[data-rivo-ai-login] form input:not([type="checkbox"]):not([type="radio"]) {box-sizing:border-box!important;min-height:64px!important;width:100%!important;font-size:24px!important;background:${p.surface}!important;color:${p.text}!important;}
         html[data-rivo-ai-login] form button {min-height:56px!important;font-size:22px!important;white-space:normal!important;}
-        html[data-rivo-ai-login] form button[type="submit"] {width:100%!important;background:#CCE7D3!important;color:#14271E!important;-webkit-text-fill-color:#14271E!important;border-radius:14px!important;}
+        html[data-rivo-ai-login] form button[type="submit"] {width:100%!important;background:${p.custom ? p.text : '#CCE7D3'}!important;color:${p.custom ? p.bg : '#14271E'}!important;-webkit-text-fill-color:${p.custom ? p.bg : '#14271E'}!important;border-radius:14px!important;}
         html[data-rivo-ai-login] form :is(input,button,a):focus-visible {outline:3px solid ${p.link}!important;outline-offset:4px!important;}
         html[data-rivo-ai-code-stage] div:has(> div > fieldset input[autocomplete="one-time-code"]) {
           display:flex!important; align-items:center!important; justify-content:safe center!important;
@@ -223,11 +223,11 @@ enum AIAccountAppearance {
         }
         ${claude} .si-social button[data-testid="login-with-google"] {
           background-color:${surface}!important;
-          background-image:linear-gradient(90deg,rgba(66,133,244,.30),transparent 78%)!important;
+          background-image:linear-gradient(90deg,${p.custom ? p.text+'12' : 'rgba(66,133,244,.30)'},transparent 78%)!important;
         }
         ${claude} .si-social button[data-testid="login-with-apple"] {
           background-color:${surface}!important;
-          background-image:linear-gradient(90deg,rgba(217,224,225,.23),transparent 78%)!important;
+          background-image:linear-gradient(90deg,${p.custom ? p.text+'12' : 'rgba(217,224,225,.23)'},transparent 78%)!important;
         }
         ${claude} .si-social button:is([data-testid="login-with-google"],[data-testid="login-with-apple"]) > span:has(> svg) {
           display:flex!important; align-items:center!important; width:auto!important; gap:0!important;
@@ -243,10 +243,10 @@ enum AIAccountAppearance {
           background:transparent!important;
         }
         ${claude} #signin button[type="submit"]:not(:disabled) > span:not([aria-hidden="true"]) * {
-          color:#14271E!important; -webkit-text-fill-color:#14271E!important;
+          color:${p.custom ? p.bg : '#14271E'}!important; -webkit-text-fill-color:${p.custom ? p.bg : '#14271E'}!important;
         }
         ${claude} claude-sign-in #signin button[type="submit"]:not(:disabled) {
-          background:#CCE7D3!important; color:#14271E!important; -webkit-text-fill-color:#14271E!important;
+          background:${p.custom ? p.text : '#CCE7D3'}!important; color:${p.custom ? p.bg : '#14271E'}!important; -webkit-text-fill-color:${p.custom ? p.bg : '#14271E'}!important;
         }
         ${claude} claude-sign-in #signin input::placeholder { color:${ink}!important; opacity:.82!important; }
 
@@ -352,7 +352,7 @@ enum AIAccountAppearance {
         content:attr(data-rivo-auth-short); white-space:nowrap!important; font-size:clamp(14px,3vw,18px)!important;
       }
       ${authSheet} [data-rivo-auth-action="continue"] {
-        background:#CCE7D3!important; border-color:#CCE7D3!important; color:#14271E!important; -webkit-text-fill-color:#14271E!important;
+        background:${p.custom ? p.text : '#CCE7D3'}!important; border-color:${p.custom ? p.text : '#CCE7D3'}!important; color:${p.custom ? p.bg : '#14271E'}!important; -webkit-text-fill-color:${p.custom ? p.bg : '#14271E'}!important;
         font-weight:700!important;
       }
       ${authSheet} [data-rivo-auth-action="dial-code"] {

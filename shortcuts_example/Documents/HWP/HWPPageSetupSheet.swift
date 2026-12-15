@@ -65,14 +65,14 @@ struct HWPPageSetupSheet: View {
     }
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 if selection.layouts.count > 1 {
                     Section {
                         Picker("적용 범위", selection: $allSections) {
                             Text("전체 문서").tag(true); Text("현재 구역").tag(false)
                         }.pickerStyle(.segmented).accessibilityIdentifier("hwp-page-scope")
                         Text(AppLocalization.format("현재 %lld번째 구역", (selection.layouts.firstIndex { $0.sectionIndex == selection.layout.sectionIndex } ?? 0) + 1))
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(DocumentSecondary())
                     }
                 }
                 Section("용지") {
@@ -137,9 +137,9 @@ struct HWPPageSetupSheet: View {
                 .focused($focusedField, equals: field).submitLabel(.done).onSubmit { focusedField = nil }
                 .accessibilityIdentifier("hwp-page-\(field.rawValue)")
             Button { values[field] = ""; focusedField = field } label: {
-                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 48, height: 48)
+                Image(systemName: "xmark.circle.fill").foregroundStyle(DocumentSecondary()).frame(width: 48, height: 48)
             }.buttonStyle(.borderless).accessibilityLabel("입력 지우기").accessibilityIdentifier("hwp-page-\(field.rawValue)-clear")
-            Text("mm").foregroundStyle(.secondary)
+            Text("mm").foregroundStyle(DocumentSecondary())
         }
     }
 }

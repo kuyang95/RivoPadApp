@@ -87,9 +87,22 @@ enum EasyYouTubePage {
     document.addEventListener('yt-navigate-finish',enterShorts);
   }
   const install=()=>{
-  const rivoTheme=window.__rivoWebTheme||{bg:'#101C2D',surface:'#1C2D43',text:'#F5F3E9',edge:'#7F93AB',link:'#E6EF87',scheme:'dark'};
+  let rivoTheme=window.__rivoWebTheme||{bg:'#101C2D',surface:'#1C2D43',text:'#F5F3E9',edge:'#7F93AB',link:'#E6EF87',scheme:'dark'};
   const youtubeTitle=__RIVO_YOUTUBE_TITLE__;
-  const themeCSS=`--bg:${rivoTheme.bg};--surface:${rivoTheme.surface};--text:${rivoTheme.text};--muted:${rivoTheme.text};--accent:${rivoTheme.link};--soft:${rivoTheme.surface};--border:${rivoTheme.edge};--on-accent:${rivoTheme.bg}`;
+  const themeCSS=()=>`--bg:${rivoTheme.bg};--surface:${rivoTheme.surface};--text:${rivoTheme.text};--muted:${rivoTheme.text};--accent:${rivoTheme.link};--soft:${rivoTheme.surface};--border:${rivoTheme.edge};--on-accent:${rivoTheme.bg}`;
+  // Repaint only our shadow styles. The player, focus and current feed stay mounted.
+  const mountStyle = (root, render) => {
+    const style = document.createElement('style');
+    style.refreshRivoColors = () => { style.textContent = render(); };
+    style.refreshRivoColors();
+    root.appendChild(style);
+  };
+  window.__rivoRefreshYouTubeColors = () => {
+    rivoTheme = window.__rivoWebTheme;
+    for (const host of document.querySelectorAll('[data-rivo-official-player],[data-rivo-you-tube-home]')) {
+      host.shadowRoot?.querySelector('style')?.refreshRivoColors?.();
+    }
+  };
 
 (() => {
   'use strict';
@@ -227,8 +240,8 @@ enum EasyYouTubePage {
       const host=element('div',{'data-rivo-official-player':'','data-rivo-player-preparing':'','data-video-id':videoId});
       Object.assign(host.style,{position:'fixed',inset:'0',zIndex:'2147483600'});
       const root=host.attachShadow({mode:'open'});
-      root.appendChild(element('style',{},[`
-        :host{color-scheme:dark;${themeCSS};display:block;background:var(--bg);color:var(--text);font:17px/1.5 system-ui,-apple-system,sans-serif}
+      mountStyle(root, () => `
+        :host{color-scheme:${rivoTheme.scheme};${themeCSS()};display:block;background:var(--bg);color:var(--text);font:17px/1.5 system-ui,-apple-system,sans-serif}
 
         ${window.__rivoLauncherEmbedded?':host{background:transparent}':''}
         *{box-sizing:border-box}[hidden]{display:none!important}main{height:100%;min-height:0;overflow:auto;overflow-anchor:none;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;-webkit-overflow-scrolling:touch;padding:12px;display:flex;flex-direction:column;gap:14px;max-width:1400px;margin:auto}main>*{flex-shrink:0}h1{font-size:22px;line-height:1.45;margin:0;overflow-wrap:anywhere}h2{font-size:22px;margin:8px 0}p{margin:0;color:var(--muted)}
@@ -253,7 +266,7 @@ enum EasyYouTubePage {
         .speed-choice[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:650}
         .speed-choice[aria-pressed="false"] .speed-check{visibility:hidden}
         .speed-close{display:block;margin:12px 0 0 auto}
-      `]));
+      `);
       const main=element('main',{role:'dialog','aria-modal':'true','aria-labelledby':'official-title',tabindex:'-1'});
       const screen=element('div',{class:'screen'}),target=element('div');screen.appendChild(target);
       const heading=element('h1',{id:'official-title'},[title||'YouTube 동영상']);
@@ -1167,18 +1180,19 @@ enum EasyYouTubePage {
     host=make('div',{'data-rivo-you-tube-home':''});Object.assign(host.style,{position:'fixed',inset:'0',zIndex:'2147483500'});root=host.attachShadow({mode:'open'});
     setNativePreparing(window.__rivoYouTubeNativePreparing===true);
     setUIScale(window.__rivoYouTubeUIScale||1);
-    root.appendChild(make('style',{},`
+    mountStyle(root, () => `
       :host{color-scheme:light;--bg:#f5f3ee;--surface:#fff;--text:#252b28;--muted:#4c5d54;--accent:#17644e;--soft:#e3eee6;--border:#69786f;display:block;background:var(--bg);color:var(--text);font:17px/1.5 system-ui,-apple-system,sans-serif}
       @media(prefers-color-scheme:dark){:host{color-scheme:dark;--bg:#101714;--surface:#1b2821;--text:#f1f5f2;--muted:#bccdc2;--accent:#a8dec0;--soft:#293e33;--border:#9bafa2}}*{box-sizing:border-box}[hidden]{display:none!important}
       ${window.__rivoLauncherEmbedded ? ':host{color-scheme:dark;--bg:#101714;--surface:#1b2821;--text:#f1f5f2;--muted:#bccdc2;--accent:#a8dec0;--on-accent:#11251a;--soft:#293e33;--border:#9bafa2;background:transparent}' : ''}
+      ${rivoTheme.custom ? `:host{color-scheme:${rivoTheme.scheme};${themeCSS()};background:${window.__rivoLauncherEmbedded?'transparent':'var(--bg)'}}` : ''}
       main{height:100%;overflow:auto;overflow-anchor:none;padding:20px;scrollbar-gutter:stable;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;-webkit-overflow-scrolling:touch}header{text-align:center;margin-bottom:18px}.brand{font-size:14px;color:var(--muted)}h1{font-size:29px;margin:0;line-height:1.4}
       button,input{font:inherit;min-height:54px;padding:12px 18px;border:1px solid var(--border);border-radius:16px;color:var(--text);background:var(--surface)}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,h1:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
       nav{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:900px;margin:0 auto 20px}nav button{display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:8px 18px;font-weight:650}nav button[aria-current]{background:var(--accent);color:var(--bg);border-color:var(--accent)}svg{width:23px;height:23px;flex:none}nav button:not([aria-current]):hover{background:var(--soft)}
       form{display:flex;gap:12px;align-items:center;max-width:900px;margin:0 auto 20px}input{flex:1;min-width:0}form button{background:var(--accent);color:var(--bg);font-weight:650}
-      #search-form{display:flex;align-items:center;flex-wrap:nowrap;gap:4px;min-height:64px;padding:6px 6px 6px 20px;border:1px solid rgba(245,243,233,.7);border-radius:32px;background:rgba(16,16,16,.75);color:${rivoTheme.text};}
+      #search-form{display:flex;align-items:center;flex-wrap:nowrap;gap:4px;min-height:64px;padding:6px 6px 6px 20px;border:1px solid ${rivoTheme.custom ? rivoTheme.text : "rgba(245,243,233,.7)"};border-radius:32px;background:${rivoTheme.custom ? rivoTheme.bg : "rgba(16,16,16,.75)"};color:${rivoTheme.text};}
       .search-row{display:flex;align-items:center;gap:8px;max-width:900px;margin:0 auto 20px}
       .search-row #search-form{flex:1;min-width:0;margin:0}
-      #account-button{display:grid;place-items:center;flex:0 0 52px;width:52px;height:52px;min-width:52px;min-height:52px;padding:0;border-radius:50%;border:1px solid currentColor;background:rgba(16,16,16,.75);color:${rivoTheme.text}}
+      #account-button{display:grid;place-items:center;flex:0 0 52px;width:52px;height:52px;min-width:52px;min-height:52px;padding:0;border-radius:50%;border:1px solid currentColor;background:${rivoTheme.custom ? rivoTheme.bg : "rgba(16,16,16,.75)"};color:${rivoTheme.text}}
       #account-button{position:relative;overflow:hidden}
       #account-button img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
       #account-button svg{width:30px;height:30px}
@@ -1209,19 +1223,19 @@ enum EasyYouTubePage {
       @media(forced-colors:active){.loading-mark{forced-color-adjust:none}}
       .grid .channel-card{grid-template-columns:56px minmax(0,1fr);align-items:center;min-height:72px}.channel-card .thumbnail{width:56px;height:56px;aspect-ratio:1;border-radius:50%;background:var(--soft)}.channel-card .thumbnail img{width:100%;height:100%;object-fit:cover}
       .empty-subscriptions{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;min-height:280px;max-width:560px;margin:24px auto;padding:48px 24px;text-align:center}.empty-icon{display:grid;place-items:center;width:96px;height:96px;border-radius:50%;background:var(--soft);color:var(--accent)}.empty-icon svg{width:64px;height:64px}.empty-subscriptions h2{margin:0;font-size:clamp(24px,2.8vw,30px);line-height:1.45;text-wrap:balance;word-break:keep-all}.empty-subscriptions p{margin:0;max-width:24em;color:var(--muted);font-size:19px;line-height:1.7;word-break:keep-all}
-      #sign-in-gate{${themeCSS};color:var(--text);background:${window.__rivoLauncherEmbedded?'transparent':'var(--bg)'}}
+      #sign-in-gate{${themeCSS()};color:var(--text);background:${window.__rivoLauncherEmbedded?'transparent':'var(--bg)'}}
       .sign-in-gate{position:relative;isolation:isolate;display:grid;place-items:center;min-height:100%;padding:32px 24px;text-align:center;scrollbar-gutter:auto}
       .sign-in-art{position:absolute;z-index:-1;left:50%;top:50%;transform:translate(-50%,-50%);width:76%;max-width:720px;height:86%;max-height:720px;object-fit:contain;opacity:.17;pointer-events:none;user-select:none}
       .sign-in-copy{position:relative;width:min(100%,660px);padding:40px 20px;display:flex;align-items:center;flex-direction:column;gap:32px}
       .sign-in-copy h1{font-size:clamp(28px,3.2vw,40px);line-height:1.5;font-weight:700;max-width:18em;white-space:pre-line;text-wrap:wrap;word-break:keep-all;text-shadow:0 1px 14px var(--bg)}
       .sign-in-copy h1:focus{outline:none}
-      #sign-in{width:min(100%,320px);min-height:64px;font-size:21px;font-weight:700;background:\#(AccessibleWebTheme.hex(AccessibleWebTheme.colors.magnifier));color:var(--text);border-color:currentColor;-webkit-tap-highlight-color:transparent;transition:opacity 120ms ease-out}
+      #sign-in{width:min(100%,320px);min-height:64px;font-size:21px;font-weight:700;background:${rivoTheme.custom ? rivoTheme.bg : '#255B4B'};color:var(--text);border-color:currentColor;-webkit-tap-highlight-color:transparent;transition:opacity 120ms ease-out}
       #sign-in[data-pressed]{opacity:.78}
       @media(prefers-reduced-motion:reduce){#sign-in{transition:none}}
       @media(prefers-color-scheme:dark){.sign-in-art{opacity:.22}}
       @media(max-height:420px){.sign-in-copy{padding:16px;gap:20px}.sign-in-copy h1{font-size:26px}#sign-in{min-height:56px}}
       @media(max-width:540px){main{padding:12px}nav{gap:7px}nav button{flex-direction:column;gap:4px;padding:6px}.grid{gap:16px}.card{column-gap:14px}h1{font-size:25px}form{flex-wrap:wrap}form label{width:100%}.title{font-size:20px}}
-    `));
+    `);
     const main=make('main',{id:'content',tabindex:'-1',hidden:''}),header=make('header');
     header.hidden=!!window.__rivoLauncherEmbedded;
     const title=make('div');title.appendChild(make('div',{'class':'brand'},youtubeTitle));title.appendChild(make('h1',{id:'heading',tabindex:'-1'}));header.appendChild(title);

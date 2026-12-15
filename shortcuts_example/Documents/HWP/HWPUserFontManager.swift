@@ -299,6 +299,7 @@ private enum FontImportError: LocalizedError {
 }
 
 struct HWPFontManagerView: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var manager: HWPUserFontManager
     let diagnosticsProvider: @MainActor () -> [HWPFontDiagnostic]
@@ -306,24 +307,24 @@ struct HWPFontManagerView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            DocumentList {
                 Section("현재 문서") {
                     let diagnostics = diagnosticsProvider()
                     if diagnostics.isEmpty {
                         Text("문서에서 선언한 글꼴이 없습니다.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DocumentSecondary())
                     } else {
                         summary(diagnostics)
                         ForEach(diagnostics) { item in
                             HStack(alignment: .top, spacing: 12) {
                                 Image(systemName: icon(item.kind))
-                                    .foregroundStyle(color(item.kind))
+                                    .foregroundStyle(homeColorIndex >= 0 ? VisionCraftUI.primary : color(item.kind))
                                     .frame(width: 20)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(item.declaredName)
                                     Text(mappingDescription(item))
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(DocumentSecondary())
                                 }
                             }
                         }
@@ -333,14 +334,14 @@ struct HWPFontManagerView: View {
                 Section("가져온 글꼴") {
                     if manager.importedFonts.isEmpty {
                         Text("정식으로 보유한 글꼴을 가져오면 앱 안에서만 등록됩니다.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DocumentSecondary())
                     }
                     ForEach(manager.importedFonts) { font in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(font.displayName)
                             Text(font.postScriptNames.joined(separator: ", "))
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(DocumentSecondary())
                         }
                         .swipeActions {
                             Button("삭제", role: .destructive) {
@@ -356,7 +357,7 @@ struct HWPFontManagerView: View {
                 Section {
                     Text("가져오는 글꼴은 사용자가 적법한 사용권을 보유해야 합니다. 앱은 글꼴을 다른 앱이나 사용자에게 재배포하지 않습니다.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DocumentSecondary())
                 }
             }
             .navigationTitle("HWP 글꼴")

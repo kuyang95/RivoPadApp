@@ -118,7 +118,8 @@ struct RatioLauncherView: View {
         return !widget.isBrowser || (browserWidgetSession.browser?.palette ?? .dark) == .dark
     }
     private var homeInk: Color {
-        page == "home" ? homeExperience.readableHomeText(nil, light: lightHome && widgetWallpaperDark == nil) : RatioStyle.text
+        if page == "news", homePair != nil { return homeExperience.text }
+        return page == "home" ? homeExperience.readableHomeText(nil, light: lightHome && widgetWallpaperDark == nil) : RatioStyle.text
     }
     private var isSettingsPage: Bool {
         ["app_settings", "settings", "settings_design", "settings_links"].contains(page)
@@ -126,12 +127,11 @@ struct RatioLauncherView: View {
 
     @AppStorage(LocalDocumentColorTheme.homePreferenceKey) private var homeColorID = LocalDocumentColorTheme.defaultHomeID
     private var homePair: LocalDocumentColorTheme? {
-        guard widgetWallpaperDark == nil else { return nil }
         return LocalDocumentColorTheme.homeTheme(id: homeColorID)
     }
 
     private var launcherBackground: Color {
-        if homePair != nil && widgetWallpaperDark == nil { return VisionCraftHomeUI.background }
+        if homePair != nil { return VisionCraftHomeUI.background }
         if categoryStyle || isSettingsPage { return VisionCraftHomeUI.background }
         return switch page {
         case "home": widgetWallpaperDark == nil
@@ -219,7 +219,7 @@ struct RatioLauncherView: View {
                 .contentShape(Rectangle())
                 .gesture(LongPressGesture().onEnded { _ in openSettings() },
                     including: page == "home" && !searchMode && !categoryStyle ? .gesture : .none)
-            if let dark = widgetWallpaperDark {
+            if homePair == nil, let dark = widgetWallpaperDark {
                 RatioWidgetWallpaper(dark: dark)
             } else if page == "home" && !categoryStyle && homePair == nil {
                 RatioWidgetWallpaper(dark: !lightHome, home: true)
@@ -293,11 +293,11 @@ struct RatioLauncherView: View {
                            onCatalog: { navigate("apps") })
         .ignoresSafeArea(.keyboard, edges: page == "home" && !searchMode ? .bottom : [])
         .foregroundStyle(isSettingsPage || categoryStyle ? VisionCraftHomeUI.text : homeInk)
-        .tint(isSettingsPage || categoryStyle ? VisionCraftHomeUI.text : RatioStyle.accent)
+        .tint(isSettingsPage || categoryStyle || (page == "news" && homePair != nil) ? VisionCraftHomeUI.text : RatioStyle.accent)
         // Keep the dark launcher controls local so the tiles can read the app's color scheme.
         .environment(\.colorScheme, isSettingsPage || categoryStyle ? appColorScheme : .dark)
         .buttonStyle(.plain)
-        .homeColorPreference(enabled: widgetWallpaperDark == nil)
+        .homeColorPreference()
         .toolbar(.hidden, for: .navigationBar)
         .visionCraftHandlesBackNavigation()
         .navigationDestination(isPresented: $showsBrowser) { AccessibleWebBrowserView(initialQuery: browserQuery, newsArticle: browserNewsArticle) }
@@ -433,7 +433,7 @@ struct RatioLauncherView: View {
         .foregroundStyle(ink)
         .tint(ink)
         .background(fill, in: homeExperience.shape)
-        .overlay(homeExperience.shape.strokeBorder(ink.opacity(0.7), lineWidth: 1))
+        .overlay(homeExperience.shape.strokeBorder(ink.opacity(homePair == nil ? 0.7 : 1), lineWidth: 1))
     }
 
     @ViewBuilder private var home: some View {
@@ -1131,7 +1131,7 @@ struct RatioLauncherView: View {
                 .frame(height: height).frame(minHeight: height == nil ? CGFloat(widget.rows * 88 + (widget.rows - 1) * 12) : 0)
                 .foregroundStyle(ink)
                 .background(fill, in: style.shape)
-                .overlay(style.shape.strokeBorder(ink.opacity(0.7), lineWidth: 1).allowsHitTesting(false))
+                .overlay(style.shape.strokeBorder(ink.opacity(homePair == nil ? 0.7 : 1), lineWidth: 1).allowsHitTesting(false))
                 .onLongPressGesture { editWidget(widget.id) }
                 .accessibilityAction(named: "위젯 설정") { editWidget(widget.id) }
         } else { widgetButton(widget, highlighted: false, width: width, height: height, experience: experience) }

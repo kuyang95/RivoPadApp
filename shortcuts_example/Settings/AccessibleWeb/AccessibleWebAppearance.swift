@@ -455,7 +455,7 @@ enum AccessibleWebAppearance {
     if (!timer && config.enabled) timer = setTimeout(scanPending, 80);
   }
   function css() {
-    const p = palettes[config.palette];
+    const p = window.__rivoWebTheme?.custom ? window.__rivoWebTheme : palettes[config.palette];
     const icon = 'html[data-rivo-web-enabled]';
     if (p.calm) return `
       ${icon} [data-rivo-web-calm-surface]:not([data-rivo-web-calm-field]) { background-color:${p.surface}!important; }
@@ -538,7 +538,7 @@ enum AccessibleWebAppearance {
   }
   function mount(force=false) {
     if (window.__rivoBrowserPreparation || !document.documentElement) return;
-    const key=JSON.stringify(config);
+    const key=JSON.stringify([config,window.__rivoWebTheme]);
     if(!force && style?.isConnected && appliedConfig===key)return;
     if (!style) {
       style = document.createElement('style');

@@ -46,14 +46,14 @@ enum GoogleSignInPage {
     html:is([data-rivo-google-login],[data-rivo-google-verification],[data-rivo-google-account-chooser]) input[name="Passwd"] { font-size:22px!important }
     html:is([data-rivo-google-login],[data-rivo-google-verification],[data-rivo-google-account-chooser]) #identifierNext button,
     html:is([data-rivo-google-login],[data-rivo-google-verification],[data-rivo-google-account-chooser]) #passwordNext button { min-height:64px!important;min-width:144px!important;font-size:22px!important }
-    html:is([data-rivo-google-login],[data-rivo-google-verification],[data-rivo-google-account-chooser]) :is(input,button):focus-visible { outline:3px solid #0b57d0!important;outline-offset:4px!important }
+    html:is([data-rivo-google-login],[data-rivo-google-verification],[data-rivo-google-account-chooser]) :is(input,button):focus-visible { outline:3px solid ${loginTheme.custom ? loginTheme.text : '#0b57d0'}!important;outline-offset:4px!important }
     html:is([data-rivo-google-login],[data-rivo-google-verification],[data-rivo-google-account-chooser]) {height:auto!important;min-height:0!important;}
     html:is([data-rivo-google-login],[data-rivo-google-verification],[data-rivo-google-account-chooser]) body {width:var(--rivo-google-login-width,100%)!important;height:auto!important;padding:16px!important;}
     html:is([data-rivo-google-login],[data-rivo-google-verification],[data-rivo-google-account-chooser]) [data-rivo-login-container] {width:100%!important;max-width:624px!important;min-width:0!important;height:auto!important;min-height:0!important;box-sizing:border-box!important;padding:0!important;margin:0!important;}
     html:is([data-rivo-google-login],[data-rivo-google-verification],[data-rivo-google-account-chooser]) main {max-width:560px!important;min-width:0!important;padding:24px!important;}
     html[data-rivo-google-step-changing] main {min-height:var(--rivo-google-step-min-height,0px)!important;}
     html:is([data-rivo-google-login],[data-rivo-google-verification],[data-rivo-google-account-chooser]) {
-      color-scheme:dark!important;
+      color-scheme:${loginTheme.scheme || 'dark'}!important;
       --gm3-sys-color-on-surface:${loginTheme.text};--gm3-sys-color-on-surface-variant:${loginTheme.text};
       --gm3-sys-color-primary:${loginTheme.link};--gm3-sys-color-on-primary:${loginTheme.bg};
       --gm3-sys-color-surface:transparent;--gm3-sys-color-surface-container:transparent;--gm3-sys-color-outline:${loginTheme.edge};
@@ -76,8 +76,8 @@ enum GoogleSignInPage {
     html:is([data-rivo-google-login],[data-rivo-google-verification],[data-rivo-google-account-chooser]) input:focus-visible {outline:none!important;}
     html[data-rivo-google-login="password"] .Ahygpe {background:${loginTheme.surface}!important;color:${loginTheme.text}!important;border-color:${loginTheme.edge}!important;max-width:100%!important;}
     html[data-rivo-google-login="password"] .qdOxv-fmcmS-yrriRe {background:${loginTheme.surface}!important;border-radius:16px!important;}
-    html:is([data-rivo-google-login],[data-rivo-google-verification],[data-rivo-google-account-chooser]) {--gm3-sys-color-error:#FFB4AB;}
-    html:is([data-rivo-google-login],[data-rivo-google-verification],[data-rivo-google-account-chooser]) .o6cuMc {color:#FFB4AB!important;}
+    html:is([data-rivo-google-login],[data-rivo-google-verification],[data-rivo-google-account-chooser]) {--gm3-sys-color-error:${loginTheme.custom ? loginTheme.text : '#FFB4AB'};}
+    html:is([data-rivo-google-login],[data-rivo-google-verification],[data-rivo-google-account-chooser]) .o6cuMc {color:${loginTheme.custom ? loginTheme.text : '#FFB4AB'}!important;}
     html:is([data-rivo-google-login],[data-rivo-google-verification],[data-rivo-google-account-chooser]) :is(.r7fnGb,[data-rivo-login-scroll-cue]) {display:none!important;}
     /* Keep Google's busy hit shield, but remove its white translucent paint. */
     html:is([data-rivo-google-login],[data-rivo-google-verification],[data-rivo-google-account-chooser]) .ZQxJQe {background:transparent!important;}
@@ -95,7 +95,7 @@ enum GoogleSignInPage {
     html[data-rivo-google-verification] input:not([type="checkbox"]):not([type="radio"]),
     html[data-rivo-google-verification] .qdOxv-fmcmS-yrriRe {background:${loginTheme.surface}!important;border-radius:16px!important;font-size:22px!important;}
     html[data-rivo-google-verification] main :is([role="alert"],.o6cuMc),
-    html[data-rivo-google-verification] main :is([role="alert"],.o6cuMc) * {color:#FFB4AB!important;}
+    html[data-rivo-google-verification] main :is([role="alert"],.o6cuMc) * {color:${loginTheme.custom ? loginTheme.text : '#FFB4AB'}!important;}
     html[data-rivo-google-verification] footer {color:${loginTheme.text}!important;}
     html[data-rivo-google-verification] footer :is(a,button,select) {color:${loginTheme.text}!important;background:${loginTheme.surface}!important;}
 html[data-rivo-google-verification] footer,

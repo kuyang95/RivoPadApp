@@ -15,7 +15,7 @@ struct HWPTableInsertionSheet: View {
     }
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 Section {
                     field("행 수", id: "rows", value: $rows)
                     field("열 수", id: "columns", value: $columns)
@@ -59,7 +59,7 @@ struct HWPTableInsertionSheet: View {
             TextField("1~20", text: value).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                 .frame(maxWidth: 100).focused($focused, equals: id).accessibilityIdentifier("hwp-insert-table-\(id)")
             Button { value.wrappedValue = ""; focused = id } label: {
-                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 48, height: 48)
+                Image(systemName: "xmark.circle.fill").foregroundStyle(DocumentSecondary()).frame(width: 48, height: 48)
             }.buttonStyle(.borderless).accessibilityLabel("입력 지우기").accessibilityIdentifier("hwp-insert-table-\(id)-clear")
             Stepper(AppLocalization.string(title), value: Binding(get: { min(20, max(1, Int(value.wrappedValue) ?? 1)) }, set: { value.wrappedValue = String($0); focused = nil }), in: 1...20)
                 .labelsHidden().fixedSize().accessibilityIdentifier("hwp-insert-table-\(id)-stepper")

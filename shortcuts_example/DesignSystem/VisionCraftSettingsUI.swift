@@ -379,7 +379,7 @@ struct VisionCraftSelectionOption: Identifiable {
     }
 }
 
-struct VisionCraftSelectionSwatch {
+nonisolated struct VisionCraftSelectionSwatch {
     let background: Color
     let foreground: Color
 
@@ -581,7 +581,7 @@ struct VisionCraftSelectionDialog: View {
 }
 
 extension Color {
-    init(visionCraftHex rgbHex: Int) {
+    nonisolated init(visionCraftHex rgbHex: Int) {
         self.init(
             red: Double((rgbHex >> 16) & 0xFF) / 255,
             green: Double((rgbHex >> 8) & 0xFF) / 255,

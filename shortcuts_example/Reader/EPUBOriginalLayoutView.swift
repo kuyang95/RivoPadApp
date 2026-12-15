@@ -134,6 +134,7 @@ nonisolated struct EPUBOriginalMarkupStyle:
     let backgroundColor: String
     let foregroundColor: String
     let linkColor: String
+    var positionColor: String = "#FF9500"
     let fontScale: Double
     let lineHeight: Double
 }
@@ -211,7 +212,7 @@ nonisolated enum EPUBOriginalMarkupRenderer {
           display: none !important;
         }
         .rivo-reader-position {
-          outline: 3px solid #FF9500 !important;
+          outline: 3px solid \(style.positionColor) !important;
           outline-offset: 4px;
           border-radius: 4px;
         }

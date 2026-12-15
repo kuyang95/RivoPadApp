@@ -35,6 +35,8 @@ enum DocumentReviewImageLayout {
 }
 
 struct DocumentScanRootView: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
+
     private enum Phase {
         case camera
         case capturedPageReview
@@ -476,13 +478,14 @@ struct DocumentScanRootView: View {
                 }
 
                 let path = Path(roundedRect: rect, cornerRadius: 2)
-                context.fill(
-                    path,
-                    with: .color(color.opacity(60.0 / 255))
-                )
+                if homeColorIndex >= 0 {
+                    context.stroke(path, with: .color(VisionCraftUI.background), lineWidth: 3)
+                } else {
+                    context.fill(path, with: .color(color.opacity(60.0 / 255)))
+                }
                 context.stroke(
                     path,
-                    with: .color(color.opacity(180.0 / 255)),
+                    with: .color(homeColorIndex >= 0 ? color : color.opacity(180.0 / 255)),
                     lineWidth: 1
                 )
             }
@@ -780,9 +783,7 @@ struct DocumentScanRootView: View {
                         "\(session.pages.count)페이지 · 끌어서 순서 변경"
                     )
                     .font(.subheadline)
-                    .foregroundStyle(
-                        .secondary
-                    )
+                    .foregroundStyle(DocumentSecondary())
                 }
 
                 Spacer()
@@ -824,9 +825,7 @@ struct DocumentScanRootView: View {
                             .listRowBackground(
                                 selectedPageID
                                     == page.id
-                                    ? VisionCraftUI
-                                        .primary
-                                        .opacity(0.14)
+                                    ? HomeColorRole.gradientStart.color(light: 0x283546, dark: 0xF0F4FA, defaultOpacity: 0.14)
                                     : VisionCraftUI.surface
                             )
                             .accessibilityAddTraits(
@@ -957,12 +956,12 @@ struct DocumentScanRootView: View {
                     style: .time
                 )
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DocumentSecondary())
                 Text(
                     "오른쪽으로 \(page.normalizedQuarterTurns * 90)도 회전"
                 )
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DocumentSecondary())
             }
 
             Spacer()
@@ -1003,16 +1002,16 @@ struct DocumentScanRootView: View {
             VStack(spacing: 16) {
                 ProgressView()
                     .controlSize(.large)
-                    .tint(.white)
+                    .tint(VisionCraftCameraUI.text)
                 Text(
                     "여러 페이지 문서를 만드는 중입니다."
                 )
                 .font(.headline)
-                .foregroundStyle(.white)
+                .foregroundStyle(VisionCraftCameraUI.text)
             }
             .padding(28)
             .background(
-                Color.black.opacity(0.75)
+                HomeColorRole.background.media(0, opacity: 0.75)
             )
             .clipShape(
                 RoundedRectangle(

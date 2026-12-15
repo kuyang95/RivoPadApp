@@ -318,7 +318,7 @@ struct HWPShapeEditingSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 HWPRangeNotice(problems: rangeProblems)
                 Section("위치") {
                     valueRow("가로 X", text: $x)
@@ -468,7 +468,7 @@ struct HWPShapeEditingSheet: View {
                         Button { zOrder -= 1 } label: { Label("뒤로 보내기", systemImage: "square.2.layers.3d.bottom.filled") }
                             .accessibilityIdentifier("hwp-shape-send-backward")
                         Spacer()
-                        Text("\(zOrder)").foregroundStyle(.secondary).monospacedDigit()
+                        Text("\(zOrder)").foregroundStyle(DocumentSecondary()).monospacedDigit()
                             .accessibilityIdentifier("hwp-shape-z-order-value")
                         Spacer()
                         Button { zOrder += 1 } label: { Label("앞으로 가져오기", systemImage: "square.2.layers.3d.top.filled") }
@@ -489,7 +489,7 @@ struct HWPShapeEditingSheet: View {
                             .disabled(!target.canMoveGroupChildBackward)
                             Spacer()
                             Text("\((target.groupChildIndex ?? 0) + 1) / \(target.groupChildCount)")
-                                .foregroundStyle(.secondary).monospacedDigit()
+                                .foregroundStyle(DocumentSecondary()).monospacedDigit()
                             Spacer()
                             Button {
                                 dismiss()
@@ -503,7 +503,7 @@ struct HWPShapeEditingSheet: View {
                     }
                     Section {
                         Text("그룹 안 좌표를 기준으로 이 도형만 바꿉니다. 순서 변경은 겹친 내부 도형의 표시 순서에 반영됩니다.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(DocumentSecondary())
                     }
                 }
                 Section {
@@ -520,7 +520,7 @@ struct HWPShapeEditingSheet: View {
                         .disabled(target.isGroupChild && !target.canDeleteGroupChild)
                         if target.isGroupChild && !target.canDeleteGroupChild {
                             Text("그룹에는 도형을 한 개 이상 남겨야 합니다. 마지막 도형은 그룹 해제 후 삭제할 수 있습니다.")
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(DocumentSecondary())
                         }
                     }
                 }
@@ -584,7 +584,7 @@ struct HWPShapeEditingSheet: View {
                 .keyboardType(.numbersAndPunctuation)
                 .frame(width: 110)
                 .accessibilityIdentifier(fieldIdentifier(title))
-            Text("pt").foregroundStyle(.secondary)
+            Text("pt").foregroundStyle(DocumentSecondary())
         }
     }
 
@@ -749,12 +749,12 @@ private struct HWPShapePathPointEditor: View {
                     .disabled(points.count >= HWPPathPoints.maximum)
                     .accessibilityIdentifier("hwp-shape-path-add")
                 Spacer()
-                Text(AppLocalization.format("%lld개", points.count)).foregroundStyle(.secondary)
+                Text(AppLocalization.format("%lld개", points.count)).foregroundStyle(DocumentSecondary())
                 Spacer()
                 Button(role: .destructive) { delete(picked) } label: {
                     Label("선택한 점 삭제", systemImage: "minus.circle")
                 }
-                .tint(.red)
+                .tint(Color.documentWarning)
                 .disabled(points.count <= HWPPathPoints.minimum(closed: closed))
                 .accessibilityIdentifier("hwp-shape-path-delete")
             }
@@ -770,7 +770,7 @@ private struct HWPShapePathPointEditor: View {
                 }
             }
             Text(AppLocalization.string("점을 끌어서 모양을 바꿀 수 있습니다. 점을 눌러 고른 뒤 버튼으로 5%씩 옮기거나 지울 수 있습니다."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(DocumentSecondary())
         }
         // Several buttons in one form row: each acts on its own.
         .buttonStyle(.borderless)
@@ -787,7 +787,7 @@ private struct HWPShapePathPointEditor: View {
         GeometryReader { proxy in
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(Color(uiColor: .secondarySystemBackground))
+                    .fill(Color(uiColor: DocumentPalette.color(.secondarySystemBackground, background: true)))
                 Canvas { context, size in
                     guard let first = points.first else { return }
                     var path = Path()
@@ -796,8 +796,8 @@ private struct HWPShapePathPointEditor: View {
                         path.addLine(to: position(for: point, in: size))
                     }
                     if closed { path.closeSubpath() }
-                    if closed { context.fill(path, with: .color(.accentColor.opacity(0.15))) }
-                    context.stroke(path, with: .color(.accentColor), lineWidth: 2)
+                    if closed { context.fill(path, with: .color(.documentAccent.opacity(0.15))) }
+                    context.stroke(path, with: .color(.documentAccent), lineWidth: 2)
                 }
                 .accessibilityHidden(true)
                 ForEach(points.indices, id: \.self) { index in
@@ -811,12 +811,12 @@ private struct HWPShapePathPointEditor: View {
     private func handle(_ index: Int, in size: CGSize) -> some View {
         let point = points[index]
         return Circle()
-            .fill(index == 0 ? VisionCraftUI.accent : Color.accentColor)
+            .fill(index == 0 ? VisionCraftUI.accent : Color.documentAccent)
             .overlay(Circle().stroke(.white, lineWidth: 2))
             .frame(width: 24, height: 24)
             .overlay {
                 if index == picked {
-                    Circle().stroke(Color.accentColor, lineWidth: 2).frame(width: 32, height: 32)
+                    Circle().stroke(Color.documentAccent, lineWidth: 2).frame(width: 32, height: 32)
                 }
             }
             .frame(width: 44, height: 44)

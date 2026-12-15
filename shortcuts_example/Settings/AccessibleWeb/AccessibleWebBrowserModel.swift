@@ -343,7 +343,7 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
         let signIn = GoogleSignInPage.source + "\n" + NaverMailLoginAppearance.source + "\n" + MailSecurityPage.source + "\n" + EasyMailPage.officialForm
         let theme = AccessibleWebTheme.colors
         let reader = EasyMailPage.source
-            .replacingOccurrences(of: "__RIVO_MAIL_ACTION_FILL__", with: AccessibleWebTheme.hex(theme.searchFill(colorKey: "lemon")))
+            .replacingOccurrences(of: "__RIVO_MAIL_ACTION_FILL__", with: AccessibleWebTheme.hex(RatioExperience().searchFill(colorKey: "lemon")))
             .replacingOccurrences(of: "__RIVO_MAIL_ACTION_INK__", with: AccessibleWebTheme.hex(theme.ink))
         return AccessibleWebTheme.script + signIn + "\n" + reader
             + "\nif(window.__rivoMailHost){" + AccessibleWebAppearance.source + "\n}\n" + mailSettings + "\nwindow.__rivoMediaInstalled=true;"
@@ -875,6 +875,28 @@ final class AccessibleWebBrowserModel: NSObject, ObservableObject, WKNavigationD
                   (try? result.get()) as? Bool != true else { return }
             view.evaluateJavaScript(self.easyMail ? self.mailBootstrap : self.appearanceBootstrap + "\n" + self.serviceBootstrap, in: nil, in: world) { _ in }
         }
+    }
+
+    private var colorScript = AccessibleWebTheme.script
+
+    /// Repaint existing widgets without losing the current document, draft or playback.
+    func refreshColors() {
+        let next = AccessibleWebTheme.script
+        guard !aiWeb, next != colorScript else { return }
+        colorScript = next
+        let refresh = easyYouTube ? "window.__rivoRefreshYouTubeColors?.();"
+            : easyMail ? "window.__rivoMailAppearance?.refreshColors?.();" + mailSettings
+            : "window.__rivoGoogleSimple?.refresh?.();"
+        for view in windows {
+            let shorts = easyYouTube && Self.isYouTubeShorts(view.url)
+            installScript(in: view, shortsOnly: shorts)
+            if usesBrowserPreparation { applyZoom(to: view) }
+            guard !usesSiteView(view.url), !shorts else { continue }
+            let world: WKContentWorld = easyMail || easyYouTube ? .page : Self.world
+            view.evaluateJavaScript(next + refresh, in: nil, in: world) { _ in }
+            if !easyMail && !easyYouTube { updatePage(in: view) }
+        }
+        homeSurface?.view.evaluateJavaScript(next + refresh, completionHandler: nil)
     }
 
     func applyAppearance() {

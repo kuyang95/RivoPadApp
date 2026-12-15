@@ -143,7 +143,7 @@ extension OCRResultView {
             } label: {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10)
-                        .fill(Color.black.opacity(0.65))
+                        .fill(VisionCraftCameraUI.overlay)
                         .frame(height: 40)
 
                     Text(
@@ -152,7 +152,7 @@ extension OCRResultView {
                         )
                     )
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(.white)
+                    .foregroundColor(VisionCraftCameraUI.text)
                     .padding(.horizontal, 14)
                 }
             }
@@ -195,13 +195,13 @@ extension OCRResultView {
             } label: {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10)
-                        .fill(Color.black.opacity(0.65))
+                        .fill(VisionCraftCameraUI.overlay)
                         .frame(height: 40)
 
                     if vm.llmService.isLoading {
                         ProgressView()
                             .progressViewStyle(
-                                CircularProgressViewStyle(tint: .white)
+                                CircularProgressViewStyle(tint: VisionCraftCameraUI.text)
                             )
                     } else {
                         Text(
@@ -212,7 +212,7 @@ extension OCRResultView {
                             )
                         )
                             .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(.white)
+                            .foregroundColor(VisionCraftCameraUI.text)
                             .padding(.horizontal, 14)
                     }
                 }
@@ -243,7 +243,7 @@ extension OCRResultView {
             } label: {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10)
-                        .fill(Color.black.opacity(0.65))
+                        .fill(VisionCraftCameraUI.overlay)
                         .frame(height: 40)
 
                     Text(
@@ -252,7 +252,7 @@ extension OCRResultView {
                         )
                     )
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(.white)
+                    .foregroundColor(VisionCraftCameraUI.text)
                     .padding(.horizontal, 14)
                 }
             }
@@ -274,7 +274,7 @@ extension OCRResultView {
             } label: {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10)
-                        .fill(Color.black.opacity(0.65))
+                        .fill(VisionCraftCameraUI.overlay)
                         .frame(height: 40)
 
                     Text(
@@ -283,7 +283,7 @@ extension OCRResultView {
                         )
                     )
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(.white)
+                    .foregroundColor(VisionCraftCameraUI.text)
                     .padding(.horizontal, 14)
                 }
             }
@@ -368,12 +368,12 @@ extension OCRResultView {
             } label: {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10)
-                        .fill(Color.black.opacity(0.65))
+                        .fill(VisionCraftCameraUI.overlay)
                         .frame(height: 40)
 
                     Text("복사")
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(.white)
+                        .foregroundColor(VisionCraftCameraUI.text)
                         .padding(.horizontal, 14)
                 }
             }
@@ -540,6 +540,7 @@ extension OCRResultView {
 
             Rectangle()
                 .stroke(VisionCraftUI.warning, lineWidth: 2)
+                .background(Rectangle().stroke(VisionCraftCameraUI.previewBacking, lineWidth: 4))
                 .background(VisionCraftUI.warning.opacity(0.18))
                 .frame(width: rect.width, height: rect.height)
                 .position(x: rect.midX, y: rect.midY)
@@ -582,12 +583,12 @@ extension OCRResultView {
 
                         Text(text)
                             .font(.system(size: 96, weight: .bold))
-                            .foregroundColor(.white)
+                            .foregroundColor(VisionCraftCameraUI.text)
                             .padding(24)
                             .frame(width: geo.size.width,
                                    height: halfH,
                                    alignment: .topLeading)
-                            .background(Color.black.opacity(0.92))
+                            .background(VisionCraftCameraUI.readingPanel)
                             .position(x: geo.size.width/2,
                                       y: halfH/2)
                     }
@@ -598,12 +599,12 @@ extension OCRResultView {
 
                         Text(text)
                             .font(.system(size: 96, weight: .bold))
-                            .foregroundColor(.white)
+                            .foregroundColor(VisionCraftCameraUI.text)
                             .padding(24)
                             .frame(width: geo.size.width,
                                    height: halfH,
                                    alignment: .topLeading)
-                            .background(Color.black.opacity(0.92))
+                            .background(VisionCraftCameraUI.readingPanel)
                             .position(x: geo.size.width/2,
                                       y: geo.size.height - halfH/2)
                     }
@@ -652,7 +653,7 @@ extension OCRResultView {
 
         ZStack {
 
-            Color.black.opacity(0.92)
+            VisionCraftCameraUI.readingPanel
 
             Image(uiImage: img)
                 .resizable()
@@ -674,7 +675,7 @@ extension OCRResultView {
            ZStack {
 
                RoundedRectangle(cornerRadius: 10)
-                   .fill(Color.black.opacity(0.65))
+                   .fill(VisionCraftCameraUI.overlay)
                    .frame(height: 40)
                    .frame(minWidth: 80)
 
@@ -690,7 +691,7 @@ extension OCRResultView {
                    )
                )
                    .font(.system(size: 15, weight: .semibold))
-                   .foregroundColor(.white)
+                   .foregroundColor(VisionCraftCameraUI.text)
                    .padding(.horizontal, 14)
            }
        }

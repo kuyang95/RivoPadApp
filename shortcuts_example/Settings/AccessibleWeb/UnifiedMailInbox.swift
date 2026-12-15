@@ -42,6 +42,7 @@ struct UnifiedMailInbox: View {
     @State private var moreFailed = false
 
     private var colors: RatioExperience { AccessibleWebTheme.colors }
+    private var controlBorder: Color { colors.homeSwatch == nil ? colors.text.opacity(0.55) : colors.text }
     private var accounts: [MailAccount] { browser.mailAccounts }
     private var visibleAccounts: [MailAccount] { accounts.filter { accountID == nil || $0.id == accountID } }
     private var selectedAccount: MailAccount? {
@@ -103,12 +104,15 @@ struct UnifiedMailInbox: View {
                 }
             }.padding(.top, 4).padding(.bottom, 8)
             if searchOpen {
-                TextField("메일 검색", text: $search).visionCraftAndroidText(18)
-                    .padding(12).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+                TextField("메일 검색", text: $search, prompt: Text("메일 검색").foregroundColor(colors.homeSwatch == nil ? .secondary : colors.text))
+                    .visionCraftAndroidText(18)
+                    .padding(12).background(HomeColorRole.gradientStart.media(0xFFFFFF, opacity: 0.08), in: RoundedRectangle(cornerRadius: 16))
+                    .overlay { if colors.homeSwatch != nil { RoundedRectangle(cornerRadius: 16).strokeBorder(controlBorder).allowsHitTesting(false) } }
                     .padding(.bottom, 8)
             }
             if supportsFolders {
-                WidgetRefreshRow(updatedAt: updatedAt, ink: colors.text, busy: loading,
+                WidgetRefreshRow(updatedAt: updatedAt, ink: colors.text,
+                                 updatedTimeColor: colors.homeSwatch == nil ? nil : colors.text, busy: loading,
                                  enabled: isActive && !loadingMore, refreshLabel: "메일 새로고침") {
                     scrollID = nil
                     refresh += 1
@@ -311,7 +315,8 @@ struct UnifiedMailInbox: View {
             } label: {
                 Image(systemName: "magnifyingglass").font(.system(size: 22))
                     .frame(width: 48, height: 56).contentShape(Rectangle())
-                    .background(searchOpen ? colors.text.opacity(0.12) : .clear)
+                    .foregroundStyle(searchOpen && colors.homeSwatch != nil ? colors.background : colors.text)
+                    .background(searchOpen ? (colors.homeSwatch == nil ? colors.text.opacity(0.12) : colors.text) : .clear)
             }.buttonStyle(.plain).accessibilityLabel("메일 검색")
                 .accessibilityAddTraits(searchOpen ? .isSelected : [])
                 .disabled(!supportsFolders).opacity(supportsFolders ? 1 : 0.45)
@@ -324,7 +329,7 @@ struct UnifiedMailInbox: View {
         }
         .fixedSize()
         .clipShape(shape)
-        .overlay(shape.strokeBorder(colors.text.opacity(0.55)).allowsHitTesting(false))
+        .overlay(shape.strokeBorder(controlBorder).allowsHitTesting(false))
     }
 
     private func headerControl(_ title: String, fontSize: CGFloat) -> some View {
@@ -336,7 +341,7 @@ struct UnifiedMailInbox: View {
         .padding(.horizontal, 12)
         .frame(minHeight: 56)
         .contentShape(RoundedRectangle(cornerRadius: 16))
-        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(colors.text.opacity(0.55)).allowsHitTesting(false) }
+        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(controlBorder).allowsHitTesting(false) }
         .accessibilityLabel(Text(verbatim: title))
     }
 
@@ -361,7 +366,7 @@ struct UnifiedMailInbox: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(verbatim: subject)
                     .visionCraftAndroidText(21, weight: .medium).lineLimit(2)
-                Text(verbatim: metadata).visionCraftAndroidText(15).foregroundStyle(colors.text.opacity(0.78)).lineLimit(1)
+                Text(verbatim: metadata).visionCraftAndroidText(15).foregroundStyle(colors.homeSwatch == nil ? colors.text.opacity(0.78) : colors.text).lineLimit(1)
             }.frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
                 .padding(.vertical, 8).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(Text(verbatim: announcement))
@@ -387,7 +392,7 @@ struct UnifiedMailInbox: View {
                     .padding(.horizontal, 12)
                     .frame(maxWidth: .infinity, minHeight: 56)
                     .contentShape(shape)
-                    .overlay { shape.strokeBorder(colors.text.opacity(0.55)).allowsHitTesting(false) }
+                    .overlay { shape.strokeBorder(controlBorder).allowsHitTesting(false) }
             }
             .buttonStyle(.plain)
             .disabled(!isActive || loading || loadingMore)

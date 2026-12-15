@@ -41,7 +41,7 @@ struct HWPNoteManager: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            DocumentList {
                 if let insertion = selection.insertion {
                     Section("현재 커서 위치에 추가") {
                         ForEach(HWPNoteKind.allCases) { kind in
@@ -61,7 +61,7 @@ struct HWPNoteManager: View {
                     Section {
                         Label("본문에 커서를 놓으면 새 각주나 미주를 추가할 수 있습니다.",
                               systemImage: "cursorarrow.click")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DocumentSecondary())
                     }
                 }
 
@@ -80,7 +80,7 @@ struct HWPNoteManager: View {
                                     .font(.subheadline.weight(.semibold))
                                 Text(note.text.isEmpty ? "내용 없음" : note.text)
                                     .font(.footnote)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(DocumentSecondary())
                                     .lineLimit(2)
                             }
                         }
@@ -121,14 +121,14 @@ private struct HWPNoteEditor: View {
     private var isValid: Bool { (try? HWPNoteEditing.validatedText(text)) != nil }
 
     var body: some View {
-        Form {
+        DocumentForm {
             Section("주석 내용") {
-                TextEditor(text: $text)
+                TextEditor(text: $text).documentEditorSurface()
                     .frame(minHeight: 160)
                     .accessibilityIdentifier("hwp-note-text")
                 Text("\(text.utf16.count) / 2,000")
                     .font(.caption)
-                    .foregroundStyle(text.utf16.count > 2_000 ? .red : .secondary)
+                    .foregroundStyle(text.utf16.count > 2_000 ? Color.documentWarning : Color(uiColor: DocumentPalette.color(.secondaryLabel)))
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
             if let onDelete {

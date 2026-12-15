@@ -6,6 +6,7 @@ import SwiftUI
 /// 로고 위로 빛 띠를 한 번(-20°, 140ms 뒤 480ms, 폭 38%, 흰색 0x8C) 지나가게 한 뒤 사라진다.
 /// 최소 700ms 노출. 동작 줄이기가 켜져 있으면 빛 띠는 생략한다. 라우팅은 막지 않는다(오버레이만 그림).
 struct VisionCraftSplashShine: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isPresented = !Self.isRunningTests
     @State private var progress: CGFloat = 0
@@ -26,7 +27,7 @@ struct VisionCraftSplashShine: View {
     var body: some View {
         if isPresented {
             ZStack {
-                Color("LaunchBackground")
+                (homeColorIndex >= 0 ? VisionCraftUI.background : Color("LaunchBackground"))
                 Image("LaunchLogo")
                     .resizable()
                     .scaledToFit()

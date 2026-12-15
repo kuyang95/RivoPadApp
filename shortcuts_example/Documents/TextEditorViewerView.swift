@@ -380,11 +380,11 @@ struct TextEditorViewerView: View {
                 action: { isDocumentImporterPresented = true }
             ),
         ]
-        let artNames = ["HomeActionClipboard", "HomeActionTextImage", "HomeActionTextDocument"]
+        let artNames = ["HomeActionClipboard", "HomeActionTextPhoto", "HomeActionTextDocument"]
         let tiles = zip(items, artNames).map { item, artName in
             VisionCraftHomeCategory(
                 id: item.id, title: item.title, tone: .reading,
-                artName: artName, systemImage: item.icon, items: [item]
+                artName: artName, systemImage: item.icon, isSubmenuItem: true, items: [item]
             )
         }
         return GeometryReader { geometry in

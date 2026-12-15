@@ -18,9 +18,10 @@ struct NativeMailPasswordView: View {
                     Text("비밀번호를\n입력해 주세요").visionCraftAndroidText(36, weight: .medium, relativeTo: .largeTitle)
                         .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader).padding(.top, 16)
                     HStack(spacing: 8) {
+                        let prompt = theme.homeSwatch == nil ? nil : Text("비밀번호").foregroundColor(VisionCraftUI.inputPlaceholder)
                         Group {
-                            if reveal { TextField("비밀번호", text: $password) }
-                            else { SecureField("비밀번호", text: $password) }
+                            if reveal { TextField("비밀번호", text: $password, prompt: prompt) }
+                            else { SecureField("비밀번호", text: $password, prompt: prompt) }
                         }
                         .visionCraftAndroidText(22).textContentType(.password)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
@@ -30,11 +31,11 @@ struct NativeMailPasswordView: View {
                         }.buttonStyle(.plain).accessibilityLabel(reveal ? Text("비밀번호 숨기기") : Text("비밀번호 보기"))
                     }
                     .padding(.horizontal, 20).padding(.vertical, 12).frame(minHeight: 76)
-                    .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(missing || browser.mailLoginError != nil ? VisionCraftUI.fixedColor(0xFFB4AB) : editing ? theme.accent : theme.text.opacity(0.5), lineWidth: editing ? 2 : 1))
+                    .background(HomeColorRole.gradientStart.media(0xFFFFFF, opacity: 0.06), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(missing || browser.mailLoginError != nil ? HomeColorRole.foreground.media(0xFFB4AB) : editing ? theme.accent : HomeColorRole.hint.media(0xF8F5EC, opacity: 0.5), lineWidth: editing ? 2 : 1))
                     .padding(.top, 28)
-                    if missing { Text("비밀번호를 입력해 주세요").visionCraftAndroidText(17).foregroundStyle(VisionCraftUI.fixedColor(0xFFB4AB)).padding(.top, 12) }
-                    else if let error = browser.mailLoginError { Text(verbatim: error).visionCraftAndroidText(17).foregroundStyle(VisionCraftUI.fixedColor(0xFFB4AB)).padding(.top, 12) }
+                    if missing { Text("비밀번호를 입력해 주세요").visionCraftAndroidText(17).foregroundStyle(HomeColorRole.foreground.media(0xFFB4AB)).padding(.top, 12) }
+                    else if let error = browser.mailLoginError { Text(verbatim: error).visionCraftAndroidText(17).foregroundStyle(HomeColorRole.foreground.media(0xFFB4AB)).padding(.top, 12) }
                     Button(action: submit) {
                         HStack {
                             Text("로그인").visionCraftAndroidText(22, weight: .semibold)

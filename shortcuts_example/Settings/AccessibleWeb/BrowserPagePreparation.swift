@@ -12,7 +12,7 @@ enum BrowserPagePreparation {
   if (!googlePage || (!appearanceEnabled && !simpleGoogleEnabled)) return;
 
   const style = document.createElement('style');
-  const canvas = embedded ? 'transparent' : palette === 'dark' ? '#202124' : '#FFFFFF';
+  const canvas = embedded ? 'transparent' : window.__rivoWebTheme?.custom ? window.__rivoWebTheme.bg : palette === 'dark' ? '#202124' : '#FFFFFF';
   style.textContent = `
     :root { background: ${canvas} !important; }
     :root > body { opacity: 0 !important; visibility: hidden !important; transition: none !important; }

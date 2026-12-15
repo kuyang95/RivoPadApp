@@ -35,11 +35,11 @@ struct HWPPDFPreview: View {
                         Text(AppLocalization.format("%lld / %lld쪽", currentPage, asset.pageCount))
                             .monospacedDigit().accessibilityIdentifier("hwp-pdf-page-count")
                         Spacer()
-                        Text(saved ? "PDF를 저장했습니다." : "현재 편집 내용 포함").foregroundStyle(.secondary)
+                        Text(saved ? "PDF를 저장했습니다." : "현재 편집 내용 포함").foregroundStyle(DocumentSecondary())
                             .accessibilityIdentifier("hwp-pdf-status")
                     }.font(.caption).padding(.horizontal).padding(.top, 10)
                     Text("화면 모양을 유지한 PDF입니다. PDF 안에서 글자 선택·검색은 지원하지 않습니다.")
-                        .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                        .font(.caption).foregroundStyle(DocumentSecondary()).frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal).padding(.vertical, 10)
                 } else if let failure {
                     ContentUnavailableView("PDF를 만들 수 없습니다", systemImage: "doc.badge.ellipsis", description: Text(failure))
@@ -58,6 +58,7 @@ struct HWPPDFPreview: View {
                         printing = false; actionError = error
                     }.frame(width: 1, height: 1).padding(.trailing, 24)
                 }
+                .documentColorPreference()
                 .navigationTitle("출력 미리보기").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -103,7 +104,7 @@ private struct HWPPDFSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> PDFView {
         let view = PDFView()
         view.displayMode = .singlePageContinuous; view.displayDirection = .vertical
-        view.displaysPageBreaks = true; view.backgroundColor = .systemGray5
+        view.displaysPageBreaks = true; view.backgroundColor = DocumentPalette.color(.systemGray5, background: true)
         context.coordinator.observer = NotificationCenter.default.addObserver(forName: .PDFViewPageChanged, object: view, queue: .main) { [weak view, weak coordinator = context.coordinator] _ in
             MainActor.assumeIsolated {
                 guard let view, let page = view.currentPage, let document = view.document else { return }

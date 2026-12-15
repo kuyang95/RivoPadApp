@@ -89,7 +89,20 @@ struct VoiceQueryColors {
     let bubbleFill: Color
     let bubbleBorder: Color
 
-    static func resolve(isDark: Bool) -> VoiceQueryColors {
+    var usesPair = false
+
+    static func resolve(isDark: Bool, usesPair: Bool) -> VoiceQueryColors {
+        if usesPair {
+            return VoiceQueryColors(
+                backgroundTop: VisionCraftUI.background,
+                backgroundBottom: VisionCraftUI.background,
+                text: VisionCraftUI.primaryText,
+                secondaryText: VisionCraftUI.secondaryText,
+                bubbleFill: HomeColorRole.gradientStart.media(0xFFFFFF),
+                bubbleBorder: VisionCraftUI.primaryText,
+                usesPair: true
+            )
+        }
         if isDark {
             return VoiceQueryColors(
                 backgroundTop: .black,
@@ -163,7 +176,7 @@ private struct MessageRow: View {
                         Text(text)
                             .visionCraftAndroidText(16)
                             .lineSpacing(8)
-                            .foregroundStyle(colors.text.opacity(0.9))
+                            .foregroundStyle(colors.text.opacity(colors.usesPair ? 1 : 0.9))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -283,6 +296,7 @@ struct VoiceQueryResponseView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.homeColorIndex) private var homeColorIndex
     @ObservedObject private var stt = STTManager.shared
     @StateObject private var speaker = VoiceAnswerSpeaker()
 
@@ -297,7 +311,7 @@ struct VoiceQueryResponseView: View {
     @State private var conversationID = LLMConversationID()
 
     private var colors: VoiceQueryColors {
-        VoiceQueryColors.resolve(isDark: colorScheme == .dark)
+        VoiceQueryColors.resolve(isDark: colorScheme == .dark, usesPair: homeColorIndex >= 0)
     }
 
     private var systemPromptLLM: String {
@@ -388,6 +402,7 @@ struct VoiceQueryResponseView: View {
                     ) {
                         dismiss()
                     }
+                    .background(colors.usesPair ? colors.backgroundTop : Color.clear, in: Circle())
                 }
                 .padding(.horizontal, 8)
                 .padding(.top, 8)

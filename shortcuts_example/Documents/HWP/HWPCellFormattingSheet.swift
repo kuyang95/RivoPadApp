@@ -28,7 +28,7 @@ struct HWPCellFormattingSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 Section {
                     Text("가나다 ABC")
                         .frame(maxWidth: .infinity, minHeight: 64, alignment: alignment).padding(12)
@@ -65,7 +65,7 @@ struct HWPCellFormattingSheet: View {
                                 format.setBorder(side, line: format.borders[side].isVisible ? .init() : line)
                             } label: {
                                 Text(AppLocalization.string(title)).frame(maxWidth: .infinity, minHeight: 40)
-                                    .background(format.borders[side].isVisible ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                                    .background(format.borders[side].isVisible ? Color.documentAccent.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 8))
                             }.buttonStyle(.borderless)
                                 .accessibilityIdentifier("hwp-cell-border-\(side)")
                                 .accessibilityValue(AppLocalization.string(format.borders[side].isVisible ? "켜짐" : "꺼짐"))

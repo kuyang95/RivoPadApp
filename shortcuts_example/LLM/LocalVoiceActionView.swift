@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct LocalVoiceActionView: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
+    private var usesPair: Bool { homeColorIndex >= 0 }
     @ObservedObject private var stt = STTManager.shared
     @EnvironmentObject private var remoteControl:
         RivoScreenRemoteControlCenter
@@ -20,13 +22,13 @@ struct LocalVoiceActionView: View {
 
     var body: some View {
         ZStack {
-            Color.black
+            HomeColorRole.background.media(0x000000)
                 .ignoresSafeArea()
                 .zIndex(0)
 
             if stt.isRecording {
                 AuroraListeningOverlay(
-                    amplitude: stt.amplitude
+                    amplitude: stt.amplitude, showsPrompt: !usesPair
                 )
                 .allowsHitTesting(false)
                 .ignoresSafeArea()
@@ -43,20 +45,20 @@ struct LocalVoiceActionView: View {
                 .font(.system(size: 104))
                 .foregroundStyle(
                     stt.isRecording
-                        ? VisionCraftUI.fixedColor(0xFFA05C)
-                        : VisionCraftUI.fixedColor(0xC9D5E7)
+                        ? HomeColorRole.foreground.media(0xFFA05C)
+                        : HomeColorRole.foreground.media(0xC9D5E7)
                 )
                 .accessibilityHidden(true)
 
                 Text("음성 명령")
                     .font(.largeTitle.bold())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(HomeColorRole.foreground.media(0xFFFFFF))
 
                 Text(errorDescription ?? status)
                     .font(.title2)
                     .foregroundStyle(
                         errorDescription == nil
-                            ? Color.white
+                            ? HomeColorRole.foreground.media(0xFFFFFF)
                             : VisionCraftUI.error
                     )
                     .multilineTextAlignment(.center)
@@ -71,7 +73,7 @@ struct LocalVoiceActionView: View {
                             Text("다시 듣기")
                                 .frame(minHeight: VisionCraftUI.minTouchTarget)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .voiceActionStyle(filled: true, usesPair: usesPair)
                         .font(.title3.bold())
                     }
 
@@ -81,12 +83,12 @@ struct LocalVoiceActionView: View {
                         Text("취소")
                             .frame(minHeight: VisionCraftUI.minTouchTarget)
                     }
-                    .buttonStyle(.bordered)
+                    .voiceActionStyle(filled: false, usesPair: usesPair)
                     .font(.title3.bold())
-                    .tint(.white)
                 }
             }
             .padding(40)
+            .background(usesPair ? VisionCraftUI.background : Color.clear, in: RoundedRectangle(cornerRadius: 24))
             .zIndex(2)
         }
         .navigationBarBackButtonHidden(true)
@@ -330,5 +332,23 @@ struct LocalVoiceActionView: View {
         stt.cancelRecording()
         TTSManager.shared.stop()
         onClose()
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func voiceActionStyle(filled: Bool, usesPair: Bool) -> some View {
+        if usesPair {
+            let shape = RoundedRectangle(cornerRadius: 14)
+            self.buttonStyle(.plain)
+                .foregroundStyle(filled ? VisionCraftUI.onAccent : VisionCraftUI.primaryText)
+                .padding(.horizontal, 20)
+                .background(filled ? VisionCraftUI.accent : VisionCraftUI.background, in: shape)
+                .overlay { shape.strokeBorder(VisionCraftUI.primaryText, lineWidth: 2).allowsHitTesting(false) }
+        } else if filled {
+            self.buttonStyle(.borderedProminent)
+        } else {
+            self.buttonStyle(.bordered).tint(.white)
+        }
     }
 }

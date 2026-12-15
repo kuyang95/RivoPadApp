@@ -94,13 +94,13 @@ struct ListeningArtwork: View {
                 Image(uiImage: image).resizable().scaledToFit()
                     .frame(width: geometry.size.width, height: geometry.size.height)
             } else {
-                RoundedRectangle(cornerRadius: 20, style: .continuous).fill(VisionCraftUI.fixedColor(0xE9EEE7))
+                RoundedRectangle(cornerRadius: 20, style: .continuous).fill(HomeColorRole.background.media(0xE9EEE7))
                 VStack(spacing: 12) {
                     Image(systemName: radio ? "radio" : "waveform").font(.system(size: 36, weight: .light))
                     if geometry.size.width >= 150 {
                         Text(verbatim: title).visionCraftAndroidText(22, weight: .medium).multilineTextAlignment(.center).lineLimit(3)
                     }
-                }.foregroundStyle(VisionCraftUI.fixedColor(0x233E30)).padding(16)
+                }.foregroundStyle(HomeColorRole.foreground.media(0x233E30)).padding(16)
             }
         } }
         .aspectRatio(aspectRatio, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))

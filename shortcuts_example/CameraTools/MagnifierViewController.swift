@@ -591,7 +591,7 @@ final class MagnifierViewController:
     /// 닫기는 왼쪽 위 SwiftUI 툴바의 뒤로가기 버튼이 담당한다.
     private func setupLiveTextReaderUI() {
         liveTextPanel.translatesAutoresizingMaskIntoConstraints = false
-        liveTextPanel.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+        liveTextPanel.backgroundColor = UIColor(HomeColorRole.background.media(0, opacity: 0.5))
         view.addSubview(liveTextPanel)
 
         liveTitleLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -681,7 +681,8 @@ final class MagnifierViewController:
         // 격자·라이트·전환 피드백과 배율을 보여 주는 화면 가운데 큰 글씨(Android overlayTextView).
         zoomLabel.translatesAutoresizingMaskIntoConstraints = false
         zoomLabel.text = "1.0"
-        zoomLabel.textColor = .white
+        zoomLabel.textColor = UIColor(VisionCraftCameraUI.text)
+        zoomLabel.backgroundColor = UIColor(VisionCraftCameraUI.previewBacking)
         zoomLabel.textAlignment = .center
         zoomLabel.numberOfLines = 0
         zoomLabel.layer.shadowColor = UIColor.black.cgColor
@@ -693,7 +694,7 @@ final class MagnifierViewController:
 
         // Android 토스트 자리: 이미지 분석 결과·저장 실패 안내 띠(VcCamStatusOverlay).
         cameraStatusBand.translatesAutoresizingMaskIntoConstraints = false
-        cameraStatusBand.backgroundColor = UIColor(VisionCraftUI.overlay)
+        cameraStatusBand.backgroundColor = UIColor(VisionCraftCameraUI.statusBand)
         cameraStatusBand.textColor = UIColor(VisionCraftUI.background)
         cameraStatusBand.font = UIFontMetrics(forTextStyle: .headline)
             .scaledFont(for: .systemFont(ofSize: 17, weight: .bold))

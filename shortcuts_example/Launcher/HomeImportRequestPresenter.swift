@@ -34,6 +34,7 @@ struct HomeImportRequestPresenter: ViewModifier {
                     }
                 )
                 .tint(VisionCraftUI.primary)
+                .homeColorPreference()
             }
 
             if isLoadingTextViewPhoto {
@@ -43,7 +44,9 @@ struct HomeImportRequestPresenter: ViewModifier {
                     .font(.headline)
                     .padding(24)
                     .visionCraftHomeSurface(cornerRadius: 24)
+                    .foregroundStyle(VisionCraftUI.primaryText)
                     .tint(VisionCraftUI.primary)
+                    .homeColorPreference()
             }
         }
         .fileImporter(

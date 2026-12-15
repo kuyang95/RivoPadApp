@@ -13,9 +13,9 @@ struct ExcelSheetManagerView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            DocumentList {
                 if let restriction = viewModel.sheetManagementRestriction {
-                    Section { Text(restriction).foregroundStyle(.secondary) }
+                    Section { Text(restriction).foregroundStyle(DocumentSecondary()) }
                 }
                 Section {
                     ForEach(sheets) { sheet in
@@ -84,7 +84,7 @@ struct ExcelSheetManagerView: View {
                 }
 
                 if !viewModel.status.isEmpty {
-                    Section { Text(viewModel.status).font(.footnote).foregroundStyle(.secondary) }
+                    Section { Text(viewModel.status).font(.footnote).foregroundStyle(DocumentSecondary()) }
                 }
             }
             .environment(\.editMode, .constant(viewModel.canManageSheets ? .active : .inactive))
@@ -94,7 +94,7 @@ struct ExcelSheetManagerView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("닫기") { dismiss() }.disabled(viewModel.isSaving) }
             }
             .disabled(viewModel.isSaving)
-            .overlay { if viewModel.isSaving { ProgressView().padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
+            .overlay { if viewModel.isSaving { ProgressView().padding(24).background(DocumentMaterial(), in: RoundedRectangle(cornerRadius: 16)) } }
         }
         .tint(VisionCraftUI.primary)
         .interactiveDismissDisabled(viewModel.isSaving)

@@ -193,7 +193,7 @@ struct DocumentLibraryView: View {
     }
 
     var body: some View {
-        List {
+        DocumentList {
             Section {
                 Button {
                     isNewDocumentTypePickerPresented = true

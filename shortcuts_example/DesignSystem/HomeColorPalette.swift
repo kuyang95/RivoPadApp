@@ -56,6 +56,7 @@ private nonisolated struct HomeColorTones {
     let decoration: UInt32
     let gradientStart: UInt32
     let hint: UInt32
+    let track: UInt32
 
     init(_ theme: LocalDocumentColorTheme) {
         let bg = UInt32(theme.backgroundHex)
@@ -82,16 +83,22 @@ private nonisolated struct HomeColorTones {
         decoration = tone(0.18)
         let start = [0.07, 0.035, 0].map(tone).first { contrast($0, fg) >= 4.5 } ?? bg
         gradientStart = start
+        track = [0.45, 0.55, 0.65, 0.75, 0.85, 1].map(tone).first { contrast($0, bg) >= 3 } ?? fg
         hint = [0.72, 0.82, 0.92, 1].map(tone).first { contrast($0, start) >= 4.5 } ?? fg
     }
 }
 
 nonisolated enum HomeColorRole {
-    case background, foreground, decoration, gradientStart, hint
+    case background, foreground, decoration, gradientStart, hint, track
 
     private static let tones = LocalDocumentColorTheme.all.map(HomeColorTones.init)
 
-    func color(light: UInt32, dark: UInt32) -> Color {
+    /// Keep the original media colors in both system appearances when no pair is active.
+    func media(_ original: UInt32, opacity: CGFloat = 1) -> Color {
+        color(light: original, dark: original, defaultOpacity: opacity)
+    }
+
+    func color(light: UInt32, dark: UInt32, defaultOpacity: CGFloat = 1) -> Color {
         Color(uiColor: UIColor { traits in
             let index = traits[HomeColorTrait.self]
             if LocalDocumentColorTheme.all.indices.contains(index) {
@@ -102,10 +109,11 @@ nonisolated enum HomeColorRole {
                 case .decoration: Self.tones[index].decoration
                 case .gradientStart: Self.tones[index].gradientStart
                 case .hint: Self.tones[index].hint
+                case .track: Self.tones[index].track
                 }
                 return UIColor(hex: value)
             }
-            return UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
+            return UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light).withAlphaComponent(defaultOpacity)
         })
     }
 }

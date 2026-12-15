@@ -28,7 +28,7 @@ struct HWPInlineTextEditor: UIViewRepresentable {
         view.autocorrectionType = .no
         view.spellCheckingType = .no
         view.autocapitalizationType = .none
-        view.tintColor = .systemBlue
+        view.tintColor = DocumentPalette.paperInk(.systemBlue)
         view.accessibilityLabel = AppLocalization.string("원본 문단 편집")
         view.accessibilityIdentifier = "hwp-inline-editor"
         view.setListMarker(activation.block.presentation.list?.marker(in: activation.block)

@@ -811,7 +811,10 @@ struct RatioNewsWidget: View {
     @State private var now = Date()
     private var enabled: Bool { active && scenePhase == .active }
     private var category: NewsCategory { store.favorites.contains(selectedCategory) ? selectedCategory : .latest }
-    private let style = RatioExperience()
+    @Environment(\.homeColorIndex) private var homeColorIndex
+    private var style: RatioExperience { AccessibleWebTheme.colors }
+    private var summaryInk: Color { homeColorIndex >= 0 ? style.text : style.text.opacity(0.92) }
+    private var secondaryInk: Color { homeColorIndex >= 0 ? VisionCraftUI.secondaryText : style.text.opacity(0.75) }
     private var busy: Bool { store.loading.contains(category) || (category == .latest && !store.loading.intersection(store.topics).isEmpty) }
     private var controls: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -839,7 +842,7 @@ struct RatioNewsWidget: View {
                         Text("편집").visionCraftAndroidText(18, weight: .medium).fixedSize()
                     }.padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 56)
                         .contentShape(Capsule())
-                        .overlay { Capsule().strokeBorder(style.text.opacity(0.65), lineWidth: 1).accessibilityHidden(true) }
+                        .overlay { Capsule().strokeBorder(style.text.opacity(homeColorIndex >= 0 ? 1 : 0.65), lineWidth: 1).accessibilityHidden(true) }
                 }.buttonStyle(.plain).accessibilityLabel("뉴스 편집").padding(.leading, 8)
             }.foregroundStyle(style.text).accessibilityElement(children: .contain)
         }.fixedSize(horizontal: false, vertical: true)
@@ -848,7 +851,8 @@ struct RatioNewsWidget: View {
         let hasSources = store.hasSources(for: category)
         VStack(alignment: .leading, spacing: 14) {
             controls
-            WidgetRefreshRow(updatedAt: store.snapshots[category]?.fetched, ink: style.text, busy: hasSources && busy,
+            WidgetRefreshRow(updatedAt: store.snapshots[category]?.fetched, ink: style.text,
+                             updatedTimeColor: homeColorIndex >= 0 ? VisionCraftUI.secondaryText : nil, busy: hasSources && busy,
                              enabled: enabled && hasSources, refreshLabel: "뉴스 새로고침") { request += 1 }
             if store.errors.contains(category) {
                 Text(store.snapshots[category] == nil ? "뉴스를 불러오지 못했어요. 새로고침으로 다시 시도해 주세요." : "갱신하지 못했어요. 이전 뉴스와 갱신 시각을 표시합니다.")
@@ -857,7 +861,7 @@ struct RatioNewsWidget: View {
             if let snapshot = store.snapshots[category] {
                 if snapshot.partial && !busy {
                     Text("일부 언론사의 갱신이 늦어지고 있어요. 받아온 뉴스와 이전 기사를 표시합니다.")
-                        .visionCraftAndroidText(16).foregroundStyle(style.text.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
+                        .visionCraftAndroidText(16).foregroundStyle(secondaryInk).fixedSize(horizontal: false, vertical: true)
                 }
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -916,11 +920,12 @@ struct RatioNewsWidget: View {
                                 Toggle(topic.title, isOn: Binding(get: { draftFavorites.contains(topic) }, set: { checked in
                                     draftFavorites = NewsCategory.toggling(topic, checked: checked, in: draftFavorites)
                                 })).visionCraftAndroidText(20).frame(minHeight: 56)
+                                    .listRowBackground(style.homeSwatch?.background)
                             }
                         } header: {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text("즐겨찾기").font(.headline).foregroundStyle(.primary)
-                                Text("최대 3개").font(.subheadline).foregroundStyle(.secondary)
+                                Text("즐겨찾기").font(.headline).foregroundStyle(homeColorIndex < 0 ? Color.primary : style.text)
+                                Text("최대 3개").font(.subheadline).foregroundStyle(homeColorIndex < 0 ? Color.secondary : VisionCraftUI.secondaryText)
                             }
                             .accessibilityElement(children: .combine)
                             .accessibilityAddTraits(.isHeader)
@@ -930,11 +935,16 @@ struct RatioNewsWidget: View {
                             Toggle(source.title, isOn: Binding(get: { !draftExcluded.contains(source) }, set: { enabled in
                                 if enabled { draftExcluded.remove(source) } else { draftExcluded.insert(source) }
                             })).visionCraftAndroidText(20).frame(minHeight: 56)
+                                .listRowBackground(style.homeSwatch?.background)
                         }
                     }
                 }
                 .id(editorTab)
+                .scrollContentBackground(homeColorIndex < 0 ? .automatic : .hidden)
             }
+            .background(style.homeSwatch?.background ?? Color.clear)
+            .foregroundStyle(style.homeSwatch?.foreground ?? Color.primary)
+            .tint(style.homeSwatch?.foreground)
             .navigationTitle("뉴스 편집")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -956,10 +966,10 @@ struct RatioNewsWidget: View {
                 Text(article.title).visionCraftAndroidText(23, weight: .semibold).foregroundStyle(style.text)
                     .lineLimit(2, reservesSpace: true).truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
-                Text(summary.isEmpty ? " " : summary).visionCraftAndroidText(18).foregroundStyle(style.text.opacity(0.92))
+                Text(summary.isEmpty ? " " : summary).visionCraftAndroidText(18).foregroundStyle(summaryInk)
                     .lineLimit(3, reservesSpace: true).truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
-                Text("\(article.source.title) · \(relative)").visionCraftAndroidText(16).foregroundStyle(style.text.opacity(0.75))
+                Text("\(article.source.title) · \(relative)").visionCraftAndroidText(16).foregroundStyle(secondaryInk)
                     .lineLimit(1, reservesSpace: true).truncationMode(.tail)
             }.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 2).padding(.top, 22).padding(.bottom, 24).contentShape(Rectangle())
@@ -971,6 +981,7 @@ struct RatioNewsWidget: View {
 private struct NewsLoadingWave: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
+        let accent = HomeColorRole.foreground.media(0xD8B36B)
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
             Canvas { context, size in
                 let phase = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate * 2 * .pi / 3.6
@@ -981,7 +992,7 @@ private struct NewsLoadingWave: View {
                         let y = size.height / 2 + CGFloat(sin(Double(step) / 100 * 2 * .pi + phase + Double(line) * 0.8)) * size.height * CGFloat(0.1 + Double(line) * 0.035)
                         if step == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
                     }
-                    context.stroke(path, with: .color(RatioExperience().accent.opacity(1 - Double(line) * 0.25)), lineWidth: 1.5)
+                    context.stroke(path, with: .color(accent.opacity(1 - Double(line) * 0.25)), lineWidth: 1.5)
                 }
             }
         }.frame(width: 144, height: 80).accessibilityHidden(true)

@@ -3256,7 +3256,7 @@ struct ExcelWorkbookView: View {
                let references = viewModel.aiReferences {
                 HStack(spacing: 12) {
                     Label(AppLocalization.format("참조 %lld개", references.totalAddressCount), systemImage: "square.on.square")
-                        .foregroundStyle(Color.purple)
+                        .foregroundStyle(Color.documentReference)
                     if references.sheets.count > 1, let sheetName = viewModel.aiReferenceSheetName {
                         Text(sheetName).lineLimit(1)
                     }
@@ -3312,7 +3312,7 @@ struct ExcelWorkbookView: View {
 
             HStack(spacing: 8) {
                 TextField("전체 시트에서 검색", text: $largeSearchText)
-                    .textFieldStyle(.roundedBorder)
+                    .documentTextField()
                     .submitLabel(.search)
                     .disabled(
                         viewModel.isLoadingLargeWindow
@@ -3389,7 +3389,7 @@ struct ExcelWorkbookView: View {
                 )
 
                 TextField("행 번호", text: $largeJumpRowText)
-                    .textFieldStyle(.roundedBorder)
+                    .documentTextField()
                     .keyboardType(.numberPad)
                     .frame(width: 100)
                     .accessibilityLabel("이동할 원본 행 번호")
@@ -3831,6 +3831,7 @@ struct ExcelWorkbookView: View {
 }
 
 struct ExcelGridView: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
     let sheet: ExcelWorksheet
     let workbook: ExcelWorkbook
     let regions: [ExcelAccessibleRegion]
@@ -3986,7 +3987,7 @@ struct ExcelGridView: View {
         .overlay(alignment: .bottomTrailing) {
             if selectedDrawing == nil, !drawingItems.isEmpty {
                 drawingPicker.padding(.horizontal, 12).frame(minHeight: 48)
-                    .background(.regularMaterial, in: Capsule()).padding(8)
+                    .background(DocumentMaterial(), in: Capsule()).padding(8)
             }
         }
         .onAppear { windowAddress = revealAddress; selectedDrawingID = activeDrawingID }
@@ -4113,11 +4114,11 @@ struct ExcelGridView: View {
                     .disabled(!canEditDrawings).frame(minHeight: 48)
                 Button("선택 해제") { selectedDrawingID = nil; drawingPreview = nil }.frame(minHeight: 48)
                 if canEditDrawings, !drawingGrid.canManipulate(item.anchor) {
-                    Text("화면 구간을 벗어난 개체는 설정에서 위치를 바꿀 수 있습니다.").font(.caption).foregroundStyle(.secondary)
+                    Text("화면 구간을 벗어난 개체는 설정에서 위치를 바꿀 수 있습니다.").font(.caption).foregroundStyle(DocumentSecondary())
                 }
             }.padding(.horizontal, 12)
         }
-        .background(.regularMaterial)
+        .background(DocumentMaterial())
     }
 
     private var gridRows: [GridRow] {
@@ -4291,14 +4292,11 @@ struct ExcelGridView: View {
         let isReferenced = mergedRange.map { range in highlightedAddresses.contains(where: range.contains) }
             ?? highlightedAddresses.contains(canonical)
         let isMergedChild = canonical != address
+        let palette = cellPalette(font: conditionalStyle?.fontARGB ?? style.fontARGB,
+                                  fill: conditionalStyle?.fillARGB ?? style.fillARGB, link: hyperlink != nil)
         let label = Text(isMergedChild ? "" : cell?.displayValue ?? "")
                 .font(cellFont(style, bold: conditionalStyle?.isBold == true, scale: renderScale))
-                .foregroundStyle(
-                    textColor(
-                        conditionalStyle?.fontARGB ?? style.fontARGB,
-                        isHyperlink: hyperlink != nil
-                    )
-                )
+                .foregroundStyle(palette.text)
                 .underline(hyperlink != nil || style.isUnderlined)
                 .lineLimit(style.wrapText ? nil : 1)
                 .frame(
@@ -4309,15 +4307,18 @@ struct ExcelGridView: View {
                 .padding(.horizontal, 6 * renderScale)
                 .padding(.vertical, 4 * renderScale)
                 .clipped()
+        // Only automatic cells use the contrast-checked tint. Keep authored colours under the selection border.
+        let automaticColors = (conditionalStyle?.fontARGB ?? style.fontARGB) == nil
+            && (conditionalStyle?.fillARGB ?? style.fillARGB) == nil
+        let selectionFill: Color = if !isSelected {
+            .clear
+        } else if homeColorIndex < 0 {
+            palette.ink.opacity(0.16)
+        } else {
+            automaticColors ? HomeColorRole.gradientStart.media(0xFFFFFF) : .clear
+        }
         let decorated = label.background {
-                    fillColor(
-                        conditionalStyle?.fillARGB ?? style.fillARGB
-                    )
-                    .overlay(
-                        isSelected
-                            ? VisionCraftUI.primary.opacity(0.16)
-                            : Color.clear
-                    )
+                    palette.fill.overlay(selectionFill)
                 }
                 .overlay {
                     GeometryReader { geometry in
@@ -4340,7 +4341,7 @@ struct ExcelGridView: View {
                         Rectangle()
                             .inset(by: (isSelected ? 3 : 1) * renderScale)
                             .stroke(
-                                Color.purple,
+                                homeColorIndex >= 0 ? palette.ink : Color.documentReference,
                                 style: StrokeStyle(
                                     lineWidth: 1.5 * renderScale,
                                     dash: [4 * renderScale, 3 * renderScale]
@@ -4352,7 +4353,7 @@ struct ExcelGridView: View {
                     Rectangle()
                         .stroke(
                             isSelected
-                                ? VisionCraftUI.primary
+                                ? palette.ink
                                 : VisionCraftUI.outline,
                             lineWidth: (isSelected ? 2 : 0.5) * renderScale
                         )
@@ -4367,7 +4368,7 @@ struct ExcelGridView: View {
                         }
                     }
                     .font(.system(size: 9 * renderScale, weight: .semibold))
-                    .foregroundStyle(VisionCraftUI.primary)
+                    .foregroundStyle(palette.ink)
                     .padding(2 * renderScale)
                 }
         .accessibilityElement(children: .ignore)
@@ -4535,43 +4536,24 @@ struct ExcelGridView: View {
         return Alignment(horizontal: horizontal, vertical: vertical)
     }
 
-    private func fillColor(_ argb: String?) -> Color {
-        guard let argb else {
-            return VisionCraftUI.surface
-        }
-        let cleaned = argb.count == 8
-            ? String(argb.dropFirst(2))
-            : argb
-        guard cleaned.count == 6,
-              let value = UInt32(cleaned, radix: 16) else {
-            return VisionCraftUI.surface
-        }
-        return Color(
-            red: Double((value >> 16) & 0xFF) / 255,
-            green: Double((value >> 8) & 0xFF) / 255,
-            blue: Double(value & 0xFF) / 255
-        )
+    private func cellRGB(_ argb: String?) -> Int? {
+        guard let argb, argb.count == 6 || argb.count == 8 else { return nil }
+        return Int(argb.suffix(6), radix: 16)
     }
 
-    private func textColor(
-        _ argb: String?,
-        isHyperlink: Bool
-    ) -> Color {
-        guard let argb else {
-            return isHyperlink ? VisionCraftUI.primary : VisionCraftUI.primaryText
+    private func textColor(_ argb: String?, isHyperlink: Bool) -> Color {
+        cellRGB(argb).map(Color.init(visionCraftHex:)) ?? (isHyperlink ? VisionCraftUI.primary : VisionCraftUI.primaryText)
+    }
+
+    // Resolve only unspecified colours. The workbook and conditional formatting keep their authored values.
+    private func cellPalette(font: String?, fill: String?, link: Bool) -> (text: Color, fill: Color, ink: Color) {
+        let fg = cellRGB(font), bg = cellRGB(fill)
+        guard let pair = DocumentPalette.theme(homeColorIndex), fg != nil || bg != nil else {
+            return (textColor(font, isHyperlink: link), bg.map(Color.init(visionCraftHex:)) ?? VisionCraftUI.surface, VisionCraftUI.primary)
         }
-        let cleaned = argb.count == 8
-            ? String(argb.dropFirst(2))
-            : argb
-        guard cleaned.count == 6,
-              let value = UInt32(cleaned, radix: 16) else {
-            return VisionCraftUI.primaryText
-        }
-        return Color(
-            red: Double((value >> 16) & 0xFF) / 255,
-            green: Double((value >> 8) & 0xFF) / 255,
-            blue: Double(value & 0xFF) / 255
-        )
+        let surface = bg ?? DocumentPalette.contrasting(pair.backgroundHex, against: fg ?? pair.foregroundHex)
+        let ink = DocumentPalette.contrasting(pair.foregroundHex, against: surface)
+        return (Color(visionCraftHex: fg ?? ink), Color(visionCraftHex: surface), Color(visionCraftHex: ink))
     }
 }
 
@@ -4601,7 +4583,7 @@ private struct ExcelCellAnnotationsEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 Section {
                     TextField(
                         "https://example.com",
@@ -4622,7 +4604,7 @@ private struct ExcelCellAnnotationsEditorView: View {
                 }
 
                 Section {
-                    TextEditor(text: $noteText)
+                    TextEditor(text: $noteText).documentEditorSurface()
                         .frame(minHeight: 120)
                         .accessibilityLabel("Excel 메모 내용")
                     TextField("작성자", text: $noteAuthor)
@@ -4705,7 +4687,7 @@ private struct ExcelConditionalFormattingEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 Section("조건") {
                     Picker("규칙", selection: $kind) {
                         ForEach(ExcelConditionalRuleKind.allCases) { rule in
@@ -4820,9 +4802,9 @@ private struct ExcelDropdownEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 Section {
-                    TextEditor(text: $valuesText)
+                    TextEditor(text: $valuesText).documentEditorSurface()
                         .frame(minHeight: 150)
                         .font(.body.monospaced())
                         .accessibilityLabel("드롭다운 항목")
@@ -4976,7 +4958,7 @@ private struct ExcelShapeEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 Section("도형 설정") {
                     TextField("개체 이름", text: $name)
                     Picker("종류", selection: $kind) {
@@ -4986,7 +4968,7 @@ private struct ExcelShapeEditorView: View {
                     }
                 }
                 Section("표시할 텍스트") {
-                    TextEditor(text: $text).frame(minHeight: 100)
+                    TextEditor(text: $text).documentEditorSurface().frame(minHeight: 100)
                 }
                 if configuration.shapeID != nil {
                     Section {
@@ -5125,7 +5107,7 @@ private struct ExcelChartEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 Section("차트 설정") {
                     TextField("차트 제목", text: $title)
                     Picker("차트 종류", selection: $kind) {
@@ -5322,7 +5304,7 @@ private struct ExcelPivotEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 Section("피벗 설정") {
                     TextField("피벗 이름", text: $name)
                     Toggle("문서를 열 때 새로고침", isOn: $refreshOnLoad)
@@ -5498,7 +5480,7 @@ private struct ExcelSheetImageManagerView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            DocumentList {
                 if let notice = ExcelDrawingManagerNotice.otherObjects(otherObjectCount) {
                     Section { Text(notice).foregroundStyle(VisionCraftUI.secondaryText) }
                 }
@@ -5903,7 +5885,7 @@ private struct ExcelAddRowView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 Section {
                     ForEach($fields) { $field in
                         TextField(field.title, text: $field.value)

@@ -10,10 +10,10 @@ enum EasyMailPage {
   const domains = ['mail.naver.com','m.mail.naver.com','mail.daum.net','m.mail.daum.net','mail.kakao.com','m.mail.kakao.com','mail.nate.com','m.mail.nate.com','mail2.nate.com','mail3.nate.com','mail4.nate.com','mail.google.com','outlook.live.com','outlook.office.com','outlook.office365.com','www.icloud.com','mail.yahoo.com'];
   if (!domains.includes(host)) return;
   const naverInbox = (host === 'mail.naver.com' || host === 'm.mail.naver.com') && !location.port;
-  const theme = window.__rivoWebTheme;
+  let theme = window.__rivoWebTheme;
   const layout = '.wrap:has(.contents_area > .mail_list_wrap > .mail_list)';
   const inbox = `html[data-rivo-easy-mail] ${layout}`;
-  const inboxStyle = naverInbox && theme ? `
+  const inboxStyle = () => naverInbox && theme ? `
     ${inbox} {
       --rivo-inbox-heading: ${theme.text};
       --rivo-inbox-background: ${theme.bg};
@@ -73,7 +73,7 @@ enum EasyMailPage {
   const detailLayout = '.wrap.sub_page:has(.contents_area.is_read .mail_view_inner)';
   const detail = `html[data-rivo-easy-mail] ${detailLayout}`;
   const actions = `${detail}[data-rivo-mail-actions]`;
-  const detailStyle = naverInbox && theme ? `
+  const detailStyle = () => naverInbox && theme ? `
     ${detail}[data-rivo-web-base][data-rivo-web-surface] {
       background-color:${theme.bg}!important;
     }
@@ -226,8 +226,8 @@ enum EasyMailPage {
       border:0!important;
       border-radius:8px!important;
       background:transparent!important;
-      color:__RIVO_MAIL_ACTION_FILL__!important;
-      -webkit-text-fill-color:__RIVO_MAIL_ACTION_FILL__!important;
+      color:${theme.custom ? theme.text : '__RIVO_MAIL_ACTION_FILL__'}!important;
+      -webkit-text-fill-color:${theme.custom ? theme.text : '__RIVO_MAIL_ACTION_FILL__'}!important;
       min-height:var(--rivo-mail-control-min,44px)!important;
       min-width:56px!important;
       white-space:normal!important;
@@ -241,8 +241,8 @@ enum EasyMailPage {
     }
     ${detail} .mail_view_body > .spam_warning {
       border-radius:12px;
-      border:1px solid color-mix(in srgb,#ff948e 60%,transparent);
-      background-color:color-mix(in srgb,#ff948e 18%,${theme.surface})!important;
+      border:1px solid color-mix(in srgb,${theme.custom ? theme.text : '#ff948e'} 60%,transparent);
+      background-color:color-mix(in srgb,${theme.custom ? theme.text : '#ff948e'} 18%,${theme.surface})!important;
     }
     ${detail} .mail_view_contents {
       padding:18px 0!important;
@@ -425,7 +425,30 @@ enum EasyMailPage {
     window.__rivoAccessibleWeb?.flushPending?.();
     return true;
   }
-  window.__rivoMailAppearance = {readerReady, set(value) {
+  const mailCSS = () => `
+      html[data-rivo-easy-mail] { color-scheme: ${theme.scheme}; }
+      html[data-rivo-easy-mail] body { font-size:18px; line-height:1.6; }
+      html[data-rivo-easy-mail] :is(input:not([type=checkbox]):not([type=radio]),textarea,select) { font-size:max(1rem,18px)!important; line-height:1.5!important; }
+      html[data-rivo-easy-mail] :is(button,[role=button]) { min-height:44px; }
+      html[data-rivo-easy-mail] :is(a,button,input,textarea,select,[tabindex]):focus-visible { outline:3px solid ${theme.custom ? theme.text : '#ffda80'}!important; outline-offset:3px!important; }
+      html[data-rivo-easy-mail] :is([role=main],main) :is([role=row],[role=listitem]) { min-height:56px; }
+      html[data-rivo-easy-mail] :is(p,[role=article]) { line-height:1.7; }
+      @media(prefers-reduced-motion:reduce) { html[data-rivo-easy-mail] * { scroll-behavior:auto!important; animation-duration:.01ms!important; transition-duration:.01ms!important; } }
+      ${inboxStyle()}
+      ${detailStyle()}
+      ${opensReader ? `
+        html[data-rivo-easy-mail][${preparingReader}] { background:${theme.bg}!important; }
+        html[data-rivo-easy-mail][data-rivo-launcher-widget][${preparingReader}] { background:transparent!important; }
+        html[data-rivo-easy-mail][${preparingReader}] body {
+          visibility:hidden!important;
+          opacity:0!important;
+        }
+      ` : ''}
+    `;
+  window.__rivoMailAppearance = {readerReady, refreshColors() {
+    theme = window.__rivoWebTheme;
+    if (style) style.textContent = mailCSS();
+  }, set(value) {
     enabled = value;
     if (style) style.disabled = !enabled;
     if (!enabled) showReader();
@@ -445,26 +468,7 @@ enum EasyMailPage {
     }
     style = document.createElement('style');
     style.disabled = !enabled;
-    style.textContent = `
-      html[data-rivo-easy-mail] { color-scheme: dark; }
-      html[data-rivo-easy-mail] body { font-size:18px; line-height:1.6; }
-      html[data-rivo-easy-mail] :is(input:not([type=checkbox]):not([type=radio]),textarea,select) { font-size:max(1rem,18px)!important; line-height:1.5!important; }
-      html[data-rivo-easy-mail] :is(button,[role=button]) { min-height:44px; }
-      html[data-rivo-easy-mail] :is(a,button,input,textarea,select,[tabindex]):focus-visible { outline:3px solid #ffda80!important; outline-offset:3px!important; }
-      html[data-rivo-easy-mail] :is([role=main],main) :is([role=row],[role=listitem]) { min-height:56px; }
-      html[data-rivo-easy-mail] :is(p,[role=article]) { line-height:1.7; }
-      @media(prefers-reduced-motion:reduce) { html[data-rivo-easy-mail] * { scroll-behavior:auto!important; animation-duration:.01ms!important; transition-duration:.01ms!important; } }
-      ${inboxStyle}
-      ${detailStyle}
-      ${opensReader ? `
-        html[data-rivo-easy-mail][${preparingReader}] { background:${theme.bg}!important; }
-        html[data-rivo-easy-mail][data-rivo-launcher-widget][${preparingReader}] { background:transparent!important; }
-        html[data-rivo-easy-mail][${preparingReader}] body {
-          visibility:hidden!important;
-          opacity:0!important;
-        }
-      ` : ''}
-    `;
+    style.textContent = mailCSS();
     (document.head || document.documentElement).append(style);
     if (gmailReader && document.documentElement.hasAttribute(preparingReader)) {
       // Gmail's read-only route delivers the message in the document itself.
@@ -577,7 +581,7 @@ enum EasyMailPage {
           background:rgba(255,255,255,.08)!important; color:${theme?.text || '#F8F5EC'}!important;
           font-size:max(18px,1em)!important;
         }
-        form[data-rivo-official-mail-form] input::placeholder {color:#D7DDE2!important;}
+        form[data-rivo-official-mail-form] input::placeholder {color:${theme?.custom ? theme.text : '#D7DDE2'}!important;}
         html[data-rivo-mail-provider-login="nate-mobile"] :is(.idBox,.pwBox,.cBox),
         html[data-rivo-mail-provider-login="kakao"] :is(.wrap_inp,.item_tf) {border:0!important; background:transparent!important;}
         html[data-rivo-mail-provider-login="nate-mobile"] .appLoginBtn a,

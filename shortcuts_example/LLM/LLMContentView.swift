@@ -84,6 +84,8 @@ private extension ChatIntentInput {
 }
 
 struct LLMContentView: View {
+    @AppStorage(LocalDocumentColorTheme.homePreferenceKey) private var colorID = LocalDocumentColorTheme.defaultHomeID
+    private var usesCommonColors: Bool { LocalDocumentColorTheme.homeTheme(id: colorID) != nil }
     let intent: ChatIntentInput
     @StateObject private var vm: ChatViewModel
     @ObservedObject private var localAI:
@@ -298,7 +300,7 @@ struct LLMContentView: View {
                 } else if let status = visibleStatusDescription {
                     Text(status)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(usesCommonColors ? VisionCraftUI.secondaryText : Color.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 12)
                         .accessibilityLabel(
@@ -318,7 +320,7 @@ struct LLMContentView: View {
                             "text.badge.checkmark"
                     )
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(usesCommonColors ? VisionCraftUI.secondaryText : Color.secondary)
                     .frame(
                         maxWidth: .infinity,
                         alignment: .leading
@@ -348,6 +350,9 @@ struct LLMContentView: View {
                             .font(.callout)
                             .foregroundStyle(VisionCraftUI.primaryText)
                             .visionCraftChatInputSurface()
+                            .overlay {
+                                if usesCommonColors { RoundedRectangle(cornerRadius: 28).strokeBorder(VisionCraftUI.outline) }
+                            }
                             .lineLimit(1 ... 6)
                             .disabled(
                                 vm.isLoadingModel
@@ -440,7 +445,8 @@ struct LLMContentView: View {
                         .font(.headline)
                 }
                 .padding(32)
-                .background(.ultraThinMaterial)
+                .foregroundStyle(usesCommonColors ? VisionCraftUI.primaryText : Color.primary)
+                .background(usesCommonColors ? AnyShapeStyle(VisionCraftUI.background) : AnyShapeStyle(.ultraThinMaterial))
                 .cornerRadius(20)
                 .shadow(radius: 10)
                 .accessibilityElement(children: .combine)
@@ -482,6 +488,7 @@ struct LLMContentView: View {
             }
         }
         .visionCraftNavigationScreen()
+        .homeColorPreference()
         .toolbar(.hidden, for: .navigationBar)
         .visionCraftHandlesBackNavigation()
         .fileImporter(
@@ -769,7 +776,7 @@ struct LLMContentView: View {
                     .font(.subheadline.bold())
                 Text(summary.description)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(usesCommonColors ? VisionCraftUI.secondaryText : Color.secondary)
                     .lineLimit(2)
             }
             Spacer()
@@ -953,7 +960,7 @@ struct LLMContentView: View {
                         )
                 )
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(usesCommonColors ? VisionCraftUI.secondaryText : Color.secondary)
             }
 
             HStack(spacing: 12) {
@@ -1100,7 +1107,7 @@ struct LLMContentView: View {
                     "검색 결과와 답변은 대화 기록에 저장하지 않습니다."
                 )
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(usesCommonColors ? VisionCraftUI.secondaryText : Color.secondary)
             }
             .padding(.top, 8)
         } label: {
@@ -1146,7 +1153,7 @@ struct LLMContentView: View {
                         .absoluteString
                 )
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(usesCommonColors ? VisionCraftUI.secondaryText : Color.secondary)
                 .lineLimit(1)
             }
 

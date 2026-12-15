@@ -20,6 +20,9 @@ enum HWPRibbonTab: String, CaseIterable, Identifiable {
 }
 
 struct HWPRibbonTabBar<PageIndicator: View>: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
+    private var selectedText: Color { homeColorIndex >= 0 ? VisionCraftUI.background : .accentColor }
+    private var selectedFill: Color { homeColorIndex >= 0 ? VisionCraftUI.primary : Color.accentColor.opacity(0.12) }
     let tabs: [HWPRibbonTab]
     let selected: HWPRibbonTab
     let isCollapsed: Bool
@@ -34,10 +37,10 @@ struct HWPRibbonTabBar<PageIndicator: View>: View {
                         Button { onSelect(tab) } label: {
                             Text(AppLocalization.string(tab.title))
                                 .font(.subheadline.weight(selected == tab ? .semibold : .regular))
-                                .foregroundStyle(selected == tab ? Color.accentColor : .primary)
+                                .foregroundStyle(selected == tab ? selectedText : .documentLabel)
                                 .padding(.horizontal, 16)
                                 .frame(minHeight: 48)
-                                .background(selected == tab ? Color.accentColor.opacity(0.12) : .clear,
+                                .background(selected == tab ? selectedFill : .clear,
                                     in: RoundedRectangle(cornerRadius: 8))
                         }
                         .id(tab)
@@ -60,6 +63,7 @@ struct HWPRibbonTabBar<PageIndicator: View>: View {
 }
 
 struct HWPFormattingToolbar: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
     enum ToolSection { case all, character, paragraph, table }
     var section: ToolSection = .all
     @ObservedObject var editor: HWPInlineEditingSession
@@ -330,8 +334,13 @@ struct HWPFormattingToolbar: View {
     private func formatButton(_ title: String, icon: String, active: Bool, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).frame(width: 48, height: 48)
-                .background(active ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 8))
-                .foregroundStyle(active ? Color.accentColor : VisionCraftUI.primaryText)
+                .background(active ? Color.documentAccent.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                .foregroundStyle(active ? Color.documentAccent : VisionCraftUI.primaryText)
+                .overlay {
+                    if active && homeColorIndex >= 0 {
+                        RoundedRectangle(cornerRadius: 8).strokeBorder(VisionCraftUI.primary, lineWidth: 2)
+                    }
+                }
         }
         .accessibilityLabel(AppLocalization.string(title))
         .accessibilityValue(AppLocalization.string(active ? "켜짐" : "꺼짐"))
@@ -373,7 +382,9 @@ struct HWPFormattingFontPicker: View {
                         if font == selected { Image(systemName: "checkmark") }
                     }
                 }
+                .documentRowAppearance()
             }
+            .documentListAppearance()
             .searchable(text: $search, prompt: "글꼴 검색")
             .navigationTitle("글꼴")
             .navigationBarTitleDisplayMode(.inline)
@@ -409,7 +420,7 @@ struct HWPParagraphFormattingSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 if includesAlignment {
                     Section {
                         Picker("문단 정렬", selection: $style.alignment) {
@@ -435,7 +446,7 @@ struct HWPParagraphFormattingSheet: View {
                     setting("왼쪽 여백", value: $style.leftMarginPoints, range: 0...360)
                     setting("오른쪽 여백", value: $style.rightMarginPoints, range: 0...360)
                     setting("첫 줄 들여쓰기", value: $style.firstLineIndentPoints, range: -180...180)
-                    Text("첫 줄에 음수를 지정하면 내어쓰기가 됩니다.").font(.footnote).foregroundStyle(.secondary)
+                    Text("첫 줄에 음수를 지정하면 내어쓰기가 됩니다.").font(.footnote).foregroundStyle(DocumentSecondary())
                 }
                 Section("간격") {
                     setting("문단 앞 간격", value: $style.spacingBeforePoints, range: 0...144)
@@ -488,7 +499,7 @@ struct HWPParagraphFormattingSheet: View {
             HStack {
                 Text(AppLocalization.string(title))
                 Spacer()
-                Text(String(format: "%g pt", value.wrappedValue)).monospacedDigit().foregroundStyle(.secondary)
+                Text(String(format: "%g pt", value.wrappedValue)).monospacedDigit().foregroundStyle(DocumentSecondary())
             }
         }
     }

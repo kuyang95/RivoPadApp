@@ -83,8 +83,8 @@ struct HWPTextBoxInsertionSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("내용") { TextEditor(text: $text).frame(minHeight: 120) }
+            DocumentForm {
+                Section("내용") { TextEditor(text: $text).documentEditorSurface().frame(minHeight: 120) }
                 Section("크기") {
                     Stepper("너비 \(Int(width))pt", value: $width, in: 60...600, step: 10)
                     Stepper("높이 \(Int(height))pt", value: $height, in: 30...600, step: 10)
@@ -127,9 +127,9 @@ struct HWPEquationInsertionSheet: View {
     @ViewBuilder private func equationForm(title: String, confirms: String,
                                            onConfirm: @escaping () -> Void) -> some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 Section("수식") {
-                    TextEditor(text: $script).frame(minHeight: 110)
+                    TextEditor(text: $script).documentEditorSurface().frame(minHeight: 110)
                     equationTemplates(script: $script)
                 }
                 Section("글자 크기") {
@@ -137,7 +137,7 @@ struct HWPEquationInsertionSheet: View {
                 }
                 Section {
                     Text("한글 수식 문법 예: {a} over {b}, x^{2}, sqrt {x}")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(DocumentSecondary())
                 }
             }
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
@@ -163,9 +163,9 @@ struct HWPEquationEditingSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 Section("수식") {
-                    TextEditor(text: $script).frame(minHeight: 110)
+                    TextEditor(text: $script).documentEditorSurface().frame(minHeight: 110)
                     equationTemplates(script: $script)
                 }
                 Section("글자 크기") {
@@ -213,15 +213,15 @@ struct HWPTextBoxEditingSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 ForEach(paragraphs.indices, id: \.self) { index in
                     Section {
-                        TextEditor(text: $paragraphs[index].text)
+                        TextEditor(text: $paragraphs[index].text).documentEditorSurface()
                             .frame(minHeight: 90)
                             .disabled(!isTextEditable(paragraphs[index]))
                         if !isTextEditable(paragraphs[index]) {
                             Text("내부 개체가 있는 문단은 순서만 바꿀 수 있으며 글자와 개체는 그대로 보존됩니다.")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(DocumentSecondary())
                         }
                         HStack {
                             Button { moveParagraph(index, by: -1) } label: {
@@ -261,12 +261,12 @@ struct HWPTextBoxEditingSheet: View {
                                 systemImage: "tablecells")
                         }
                         Text("적용한 뒤 글상자 안의 개체나 표 셀을 직접 누르면 해당 편집 화면이 열립니다.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(DocumentSecondary())
                     }
                 } else {
                     Section {
                         Text("문단별 글자·문단 서식은 유지되며 새 문단은 앞 문단의 기본 서식을 따릅니다.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(DocumentSecondary())
                     }
                 }
             }

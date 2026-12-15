@@ -10,6 +10,10 @@ import SwiftUI
 struct AuroraListeningOverlay: View {
 
     let amplitude: Float
+    var showsPrompt = true
+    @Environment(\.homeColorIndex) private var homeColorIndex
+    private var usesPair: Bool { homeColorIndex >= 0 }
+    private var ink: Color { usesPair ? VisionCraftUI.primaryText : .white }
 
     private var normalizedAmplitude: CGFloat {
         min(max(CGFloat(amplitude) * 35.0, 0), 1.2)
@@ -26,7 +30,7 @@ struct AuroraListeningOverlay: View {
 
             ZStack {
 
-                Color.black.opacity(0.12)
+                (usesPair ? VisionCraftUI.background : Color.black.opacity(0.12))
                     .ignoresSafeArea()
 
                 auroraBlob(
@@ -102,53 +106,57 @@ struct AuroraListeningOverlay: View {
                         LinearGradient(
                             colors: [
                                 .clear,
-                                .white.opacity(0.04 + energy * 0.04),
+                                ink.opacity(0.04 + energy * 0.04),
                                 .clear
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
                     )
-                    .blendMode(.screen)
+                    .blendMode(usesPair ? .normal : .screen)
                     .ignoresSafeArea()
 
-                VStack(spacing: 22) {
+                if showsPrompt {
+                    VStack(spacing: 22) {
 
-                    ZStack {
-                        Circle()
-                            .fill(.white.opacity(0.08 + energy * 0.06))
-                            .frame(width: 146, height: 146)
-                            .blur(radius: 6)
+                        ZStack {
+                            Circle()
+                                .fill(ink.opacity(0.08 + energy * 0.06))
+                                .frame(width: 146, height: 146)
+                                .blur(radius: 6)
 
-                        Circle()
-                            .stroke(.white.opacity(0.20 + energy * 0.18), lineWidth: 1.2)
-                            .frame(width: 132 + energy * 26, height: 132 + energy * 26)
+                            Circle()
+                                .stroke(ink.opacity(0.20 + energy * 0.18), lineWidth: 1.2)
+                                .frame(width: 132 + energy * 26, height: 132 + energy * 26)
 
-                        Circle()
-                            .fill(.ultraThinMaterial)
-                            .frame(width: 118, height: 118)
-                            .overlay(
-                                Circle()
-                                    .stroke(.white.opacity(0.18), lineWidth: 1)
-                            )
+                            Circle()
+                                .fill(usesPair ? AnyShapeStyle(ink) : AnyShapeStyle(Material.ultraThin))
+                                .frame(width: 118, height: 118)
+                                .overlay(
+                                    Circle()
+                                        .stroke(ink.opacity(0.18), lineWidth: 1)
+                                )
 
-                        Image(systemName: "mic.fill")
-                            .font(.system(size: 36, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .scaleEffect(1 + energy * 0.08)
+                            Image(systemName: "mic.fill")
+                                .font(.system(size: 36, weight: .semibold))
+                                .foregroundStyle(usesPair ? VisionCraftUI.background : Color.white)
+                                .scaleEffect(1 + energy * 0.08)
+                        }
+
+                        VStack(spacing: 8) {
+                            Text("듣는중")
+                                .font(.system(size: 28, weight: .bold))
+                                .foregroundStyle(ink)
+
+                            Text("말하는 동안 음성을 인식하고 있어요")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(usesPair ? VisionCraftUI.secondaryText : Color.white.opacity(0.76))
+                        }
+                        .padding(usesPair ? 12 : 0)
+                        .background(usesPair ? VisionCraftUI.background : Color.clear, in: RoundedRectangle(cornerRadius: 14))
                     }
-
-                    VStack(spacing: 8) {
-                        Text("듣는중")
-                            .font(.system(size: 28, weight: .bold))
-                            .foregroundStyle(.white)
-
-                        Text("말하는 동안 음성을 인식하고 있어요")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.76))
-                    }
+                    .padding(.bottom, 36)
                 }
-                .padding(.bottom, 36)
             }
             .compositingGroup()
             .transition(.opacity)
@@ -168,7 +176,7 @@ struct AuroraListeningOverlay: View {
         Ellipse()
             .fill(
                 LinearGradient(
-                    colors: colors,
+                    colors: usesPair ? [ink, ink.opacity(0.4), ink.opacity(0.12)] : colors,
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -179,6 +187,6 @@ struct AuroraListeningOverlay: View {
             .offset(offset)
             .blur(radius: blur)
             .opacity(opacity)
-            .blendMode(.plusLighter)
+            .blendMode(usesPair ? .normal : .plusLighter)
     }
 }

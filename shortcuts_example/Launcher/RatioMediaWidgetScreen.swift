@@ -49,6 +49,7 @@ struct RatioMediaWidgetScreen: View {
     let kind: RatioMediaKind
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var appColorScheme
+    @Environment(\.homeColorIndex) private var homeColorIndex
     @StateObject private var web: RatioBrowserWidgetSession
     @State private var article: String?
     @State private var listeningBackRequest = 0
@@ -60,11 +61,11 @@ struct RatioMediaWidgetScreen: View {
 
     var body: some View {
         ZStack {
-            RatioExperience().background.ignoresSafeArea()
-            RatioWidgetWallpaper(dark: usesDarkWallpaper)
+            AccessibleWebTheme.colors.background.ignoresSafeArea()
+            if homeColorIndex < 0 { RatioWidgetWallpaper(dark: usesDarkWallpaper) }
             VStack(spacing: 0) {
                 if showsBackButton {
-                    let style = RatioExperience()
+                    let style = AccessibleWebTheme.colors
                     VisionCraftBackButton(tint: usesDarkWallpaper ? style.text : style.ink, action: goBack)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

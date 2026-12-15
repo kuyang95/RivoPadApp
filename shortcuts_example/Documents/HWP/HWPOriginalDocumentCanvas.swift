@@ -23,6 +23,8 @@ struct HWPOriginalDocumentCanvas: View {
                             let page = navigation.pages[index]
                             let rect = navigation.viewport.pageRects[index]
                             HWPOriginalCanvasPageView(page: page)
+                                .foregroundStyle(.black)
+                                .environment(\.colorScheme, .light)
                                 .environment(\.hwpDocumentSearch, HWPDocumentSearchContext(
                                     result: navigation.selectedResult, pageIndex: index))
                                 .environment(\.hwpPageAccessibility, pageAccessibility(index))
@@ -42,7 +44,7 @@ struct HWPOriginalDocumentCanvas: View {
                 }
             }
         }
-        .background(Color(uiColor: .systemGray5))
+        .background(Color(uiColor: DocumentPalette.color(.systemGray5, background: true)))
         .onChange(of: blocks, initial: true) { _, _ in
             navigation.update(blocks: blocks, layouts: pageLayouts)
         }
@@ -1415,7 +1417,7 @@ private struct HWPDocumentCanvasObjectView: View {
                 || shapeEditing.groupedSelectionIDs.contains(object.id)
                 || equationEditing.selectedID == object.id || textBoxEditing.selectedID == object.id {
                 RoundedRectangle(cornerRadius: 3)
-                    .stroke(Color.accentColor,
+                    .stroke(Color.documentPaperInk,
                         style: StrokeStyle(lineWidth: 2,
                             dash: shapeEditing.groupedSelectionIDs.contains(object.id) ? [5, 3] : []))
                     .allowsHitTesting(false)
@@ -1479,7 +1481,7 @@ private struct HWPDocumentCanvasObjectView: View {
                 path.move(to: CGPoint(x: proxy.size.width / 2, y: 0))
                 path.addLine(to: CGPoint(x: proxy.size.width / 2, y: 16))
             }
-            .stroke(Color.accentColor, lineWidth: 2)
+            .stroke(Color.documentPaperInk, lineWidth: 2)
             .allowsHitTesting(false)
             resizeHandle(.topLeading)
                 .position(x: 0, y: 0)
@@ -1501,11 +1503,11 @@ private struct HWPDocumentCanvasObjectView: View {
         ZStack {
             Circle()
                 .fill(Color.white)
-                .overlay(Circle().stroke(Color.accentColor, lineWidth: 2))
+                .overlay(Circle().stroke(Color.documentPaperInk, lineWidth: 2))
                 .frame(width: 18, height: 18)
             Image(systemName: "arrow.triangle.2.circlepath")
                 .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Color.documentPaperInk)
         }
         .frame(width: 32, height: 32)
         .contentShape(Rectangle())
@@ -1518,7 +1520,7 @@ private struct HWPDocumentCanvasObjectView: View {
         ZStack {
             Circle()
                 .fill(Color.white)
-                .overlay(Circle().stroke(Color.accentColor, lineWidth: 2))
+                .overlay(Circle().stroke(Color.documentPaperInk, lineWidth: 2))
                 .frame(width: 13, height: 13)
         }
             .frame(width: 28, height: 28)
@@ -1971,7 +1973,7 @@ private struct HWPShapeGroupView: View {
                             if selectedID == HWPShapeEditing.Target.selectionID(
                                 objectID: objectID, childIndex: item.index) {
                                 RoundedRectangle(cornerRadius: 2)
-                                    .stroke(Color.accentColor, lineWidth: 2)
+                                    .stroke(Color.documentPaperInk, lineWidth: 2)
                                     .allowsHitTesting(false)
                             }
                         }

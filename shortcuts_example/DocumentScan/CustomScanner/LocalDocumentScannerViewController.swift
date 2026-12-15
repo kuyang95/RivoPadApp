@@ -220,6 +220,15 @@ final class LocalDocumentScannerViewController: UIViewController {
         return layer
     }()
 
+    // A second stroke below the guide keeps it visible over both paper and shadow.
+    private let guideBacking: CAShapeLayer = {
+        let layer = CAShapeLayer()
+        layer.fillColor = nil
+        layer.lineJoin = .round
+        layer.lineWidth = 8
+        return layer
+    }()
+
     private let overlayLayer: CAShapeLayer = {
         let layer = CAShapeLayer()
         layer.fillColor = UIColor(VisionCraftUI.linkBlue).withAlphaComponent(0.12).cgColor
@@ -235,7 +244,7 @@ final class LocalDocumentScannerViewController: UIViewController {
         label.text = AppLocalization.string(
             "문서를 찾고 있습니다..."
         )
-        label.textColor = .white
+        label.textColor = UIColor(VisionCraftCameraUI.text)
         label.font = .systemFont(
             ofSize: 17,
             weight: .bold
@@ -244,13 +253,10 @@ final class LocalDocumentScannerViewController: UIViewController {
         label.numberOfLines = 1
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.8
-        label.backgroundColor = UIColor(VisionCraftCameraUI.surface)
-            .withAlphaComponent(0.15)
+        label.backgroundColor = UIColor(HomeColorRole.background.media(0x171717, opacity: 0.15))
         label.layer.cornerRadius = 22
         label.layer.masksToBounds = true
         label.layer.borderWidth = 1
-        label.layer.borderColor = UIColor(VisionCraftUI.linkBlue)
-            .withAlphaComponent(0.2).cgColor
         label.translatesAutoresizingMaskIntoConstraints = false
         label.isAccessibilityElement = true
         label.accessibilityTraits = .updatesFrequently
@@ -262,7 +268,7 @@ final class LocalDocumentScannerViewController: UIViewController {
         label.text = AppLocalization.string(
             "LCNet 준비 중 · UVDoc 준비 중"
         )
-        label.textColor = UIColor.white.withAlphaComponent(0.78)
+        label.textColor = UIColor(HomeColorRole.hint.media(0xFFFFFF, opacity: 0.78))
         label.font = .preferredFont(forTextStyle: .caption1)
         label.textAlignment = .center
         label.numberOfLines = 1
@@ -278,11 +284,8 @@ final class LocalDocumentScannerViewController: UIViewController {
         var configuration = UIButton.Configuration.filled()
         configuration.title =
             AppLocalization.string("촬영")
-        configuration.baseBackgroundColor = UIColor(
-            white: 1,
-            alpha: 0.14
-        )
-        configuration.baseForegroundColor = .white
+        configuration.baseBackgroundColor = UIColor(HomeColorRole.foreground.media(0xFFFFFF, opacity: 0.14))
+        configuration.baseForegroundColor = UIColor(HomeColorRole.background.media(0xFFFFFF))
         configuration.cornerStyle = .large
         let button = UIButton(configuration: configuration)
         button.titleLabel?.font = .preferredFont(
@@ -309,13 +312,10 @@ final class LocalDocumentScannerViewController: UIViewController {
         var configuration = UIButton.Configuration.gray()
         configuration.title =
             AppLocalization.string("닫기")
-        configuration.baseForegroundColor = .white
-        configuration.baseBackgroundColor = .clear
+        configuration.baseForegroundColor = UIColor(VisionCraftCameraUI.text)
+        configuration.baseBackgroundColor = UIColor(VisionCraftCameraUI.previewBacking)
         configuration.cornerStyle = .large
-        configuration.background.strokeColor = UIColor(
-            white: 1,
-            alpha: 0.22
-        )
+        configuration.background.strokeColor = UIColor(HomeColorRole.foreground.media(0xFFFFFF, opacity: 0.22))
         configuration.background.strokeWidth = 1
         let button = UIButton(configuration: configuration)
         button.addTarget(
@@ -368,7 +368,9 @@ final class LocalDocumentScannerViewController: UIViewController {
 
     private let activityIndicator: UIActivityIndicatorView = {
         let indicator = UIActivityIndicatorView(style: .large)
-        indicator.color = .white
+        indicator.color = UIColor(VisionCraftCameraUI.text)
+        indicator.backgroundColor = UIColor(VisionCraftCameraUI.previewBacking)
+        indicator.layer.cornerRadius = 8
         indicator.hidesWhenStopped = true
         indicator.translatesAutoresizingMaskIntoConstraints = false
         return indicator
@@ -397,6 +399,11 @@ final class LocalDocumentScannerViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .black
         setupInterface()
+        registerForTraitChanges([HomeColorTrait.self, UITraitUserInterfaceStyle.self]) {
+            (scanner: LocalDocumentScannerViewController, _: UITraitCollection) in
+            scanner.refreshGuideColors()
+        }
+        refreshGuideColors()
         observeCaptureSession()
         diagnostics.logEnvironment()
         if let calibration {
@@ -423,6 +430,7 @@ final class LocalDocumentScannerViewController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         previewLayer.frame = view.bounds
+        guideBacking.frame = previewLayer.bounds
         overlayLayer.frame = previewLayer.bounds
         applyPreviewRotationAndViewport()
     }
@@ -503,6 +511,7 @@ final class LocalDocumentScannerViewController: UIViewController {
 
     private func setupInterface() {
         view.layer.addSublayer(previewLayer)
+        previewLayer.addSublayer(guideBacking)
         previewLayer.addSublayer(overlayLayer)
 
         let controls = UIStackView(
@@ -1619,13 +1628,31 @@ final class LocalDocumentScannerViewController: UIViewController {
         }
         path.close()
 
-        let color = stable ? UIColor(VisionCraftUI.success) : UIColor(VisionCraftUI.linkBlue)
-        overlayLayer.strokeColor = color.cgColor
-        overlayLayer.fillColor = color.withAlphaComponent(0.12).cgColor
+        if guideStable != stable {
+            guideStable = stable
+            refreshGuideColors()
+        }
+        guideBacking.path = path.cgPath
         overlayLayer.path = path.cgPath
     }
 
+    private var guideStable = false
+
+    private func refreshGuideColors() {
+        let custom = traitCollection[HomeColorTrait.self] >= 0
+        let color = UIColor(guideStable ? VisionCraftUI.success : VisionCraftUI.linkBlue)
+            .resolvedColor(with: traitCollection)
+        let edge = UIColor(VisionCraftUI.linkBlue).resolvedColor(with: traitCollection)
+        statusLabel.layer.borderColor = (custom ? edge : edge.withAlphaComponent(0.2)).cgColor
+        guideBacking.strokeColor = custom
+            ? UIColor(VisionCraftUI.background).resolvedColor(with: traitCollection).cgColor : nil
+        overlayLayer.strokeColor = color.cgColor
+        overlayLayer.lineDashPattern = custom && !guideStable ? [14, 8] : nil
+        overlayLayer.fillColor = custom ? nil : color.withAlphaComponent(0.12).cgColor
+    }
+
     private func clearOverlay() {
+        guideBacking.path = nil
         overlayLayer.path = nil
     }
 

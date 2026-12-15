@@ -648,9 +648,9 @@ private enum EPUBReaderTheme: String, CaseIterable, Identifiable {
 
     /// Android `UNIFIED_HIGHLIGHT` #FFF3B0: 읽는 문장·단어 강조는 테마와 무관하게 같은 노랑.
     static let readingHighlight =
-        VisionCraftUI.fixedColor(0xFFF3B0)
+        HomeColorRole.foreground.media(0xFFF3B0)
     static let readingHighlightText =
-        VisionCraftUI.fixedColor(0x111111)
+        HomeColorRole.background.media(0x111111)
 }
 
 struct EPUBReaderView: View {
@@ -726,8 +726,12 @@ struct EPUBReaderView: View {
         EPUBReaderTheme(rawValue: themeID) ?? .light
     }
 
-    private var readerBackground: Color { embedded ? .clear : theme.background }
-    private var readerForeground: Color { embedded ? VisionCraftUI.fixedColor(0xF5F5F2) : theme.foreground }
+    @Environment(\.homeColorIndex) private var homeColorIndex
+    private var commonTheme: LocalDocumentColorTheme? {
+        LocalDocumentColorTheme.all.indices.contains(homeColorIndex) ? LocalDocumentColorTheme.all[homeColorIndex] : nil
+    }
+    private var readerBackground: Color { embedded ? .clear : commonTheme == nil ? theme.background : VisionCraftUI.background }
+    private var readerForeground: Color { commonTheme != nil ? VisionCraftUI.primaryText : embedded ? VisionCraftUI.fixedColor(0xF5F5F2) : theme.foreground }
 
     var body: some View {
         ZStack {
@@ -1351,13 +1355,11 @@ struct EPUBReaderView: View {
                             relativeTo: .body
                         )
                     }
-                    .foregroundStyle(
-                        VisionCraftUI.primaryText
-                    )
+                    .foregroundStyle(VisionCraftUI.onAccent)
                     .padding(.horizontal, 18)
                     .frame(minHeight: 56)
                     .background(
-                        VisionCraftUI.accent.opacity(0.14),
+                        VisionCraftUI.accent,
                         in: Capsule()
                     )
                     .contentShape(Capsule())
@@ -1412,7 +1414,7 @@ struct EPUBReaderView: View {
         .background(VisionCraftUI.surface, in: RoundedRectangle(cornerRadius: 24))
         .overlay {
             RoundedRectangle(cornerRadius: 24)
-                .strokeBorder(VisionCraftUI.secondaryText.opacity(0.25), lineWidth: 1)
+                .strokeBorder(HomeColorRole.track.color(light: 0x536176, dark: 0xBBC6D7, defaultOpacity: 0.25), lineWidth: 1)
                 .allowsHitTesting(false)
         }
         .shadow(
@@ -1989,20 +1991,22 @@ struct EPUBReaderView: View {
                         )
                     )
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("테마")
-                            .visionCraftAndroidText(16)
-                            .foregroundStyle(
-                                VisionCraftUI.primaryText
-                            )
-                        HStack(spacing: 8) {
-                            ForEach(EPUBReaderTheme.allCases) {
-                                option in
-                                themeChip(option)
+                    if commonTheme == nil {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("테마")
+                                .visionCraftAndroidText(16)
+                                .foregroundStyle(
+                                    VisionCraftUI.primaryText
+                                )
+                            HStack(spacing: 8) {
+                                ForEach(EPUBReaderTheme.allCases) {
+                                    option in
+                                    themeChip(option)
+                                }
                             }
                         }
+                        .accessibilityElement(children: .contain)
                     }
-                    .accessibilityElement(children: .contain)
 
                     readerSettingSlider(
                         label: "음성 속도",
@@ -2102,14 +2106,14 @@ struct EPUBReaderView: View {
                 .visionCraftAndroidText(16)
                 .foregroundStyle(
                     isSelected
-                        ? VisionCraftUI.accent
+                        ? VisionCraftUI.onAccent
                         : VisionCraftUI.primaryText
                 )
                 .padding(.horizontal, 16)
                 .frame(minHeight: 48)
                 .background(
                     isSelected
-                        ? VisionCraftUI.accent.opacity(0.14)
+                        ? VisionCraftUI.accent
                         : Color.clear,
                     in: Capsule()
                 )
@@ -2118,8 +2122,7 @@ struct EPUBReaderView: View {
                         .strokeBorder(
                             isSelected
                                 ? VisionCraftUI.accent
-                                : VisionCraftUI.secondaryText
-                                    .opacity(0.55),
+                                : VisionCraftUI.secondaryText,
                             lineWidth: isSelected ? 2 : 1
                         )
                 }
@@ -2233,12 +2236,15 @@ struct EPUBReaderView: View {
                 "#66AFFF"
             )
         }
+        let bg = commonTheme.map { String(format: "#%06X", $0.backgroundHex) }
+        let fg = commonTheme.map { String(format: "#%06X", $0.foregroundHex) }
         return EPUBOriginalMarkupStyle(
             backgroundColor:
-                embedded ? "transparent" : colors.background,
+                embedded ? "transparent" : bg ?? colors.background,
             foregroundColor:
-                embedded ? "#F5F5F2" : colors.foreground,
-            linkColor: embedded ? "#9FCDE5" : colors.link,
+                fg ?? (embedded ? "#F5F5F2" : colors.foreground),
+            linkColor: fg ?? (embedded ? "#9FCDE5" : colors.link),
+            positionColor: fg ?? "#FF9500",
             fontScale: fontScale,
             lineHeight: lineHeight
         )

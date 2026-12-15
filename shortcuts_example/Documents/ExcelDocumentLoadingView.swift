@@ -76,7 +76,7 @@ private final class ExcelLoadingCellsView: UIView {
             cell.addSublayer(fill)
             layer.addSublayer(cell)
         }
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) {
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, HomeColorTrait.self]) {
             (view: ExcelLoadingCellsView, _: UITraitCollection) in
             view.updateColors()
         }

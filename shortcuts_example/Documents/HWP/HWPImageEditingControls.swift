@@ -205,7 +205,7 @@ struct HWPImageSizeSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 HWPRangeNotice(problems: rangeProblems)
                 if let previewImage {
                     Section("미리보기") {
@@ -246,14 +246,14 @@ struct HWPImageSizeSheet: View {
                             .disabled(!target.supportsTransparency)
                             .accessibilityIdentifier("hwp-image-transparency")
                         Text("\(Int(transparency.rounded()))%")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DocumentSecondary())
                             .monospacedDigit()
                             .frame(width: 44, alignment: .trailing)
                     }
                     if !target.supportsTransparency {
                         Text("HWP 형식은 그림 전체 투명도를 저장하지 않습니다. 회색조와 흑백 효과는 사용할 수 있습니다.")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DocumentSecondary())
                     }
                     Button("효과 초기화") { effect = .original; transparency = 0 }
                         .disabled(effect == .original && transparency < 0.5)
@@ -303,7 +303,7 @@ struct HWPImageSizeSheet: View {
                             .keyboardType(.decimalPad)
                             .frame(width: 110)
                             .onChange(of: width) { _, value in updateHeight(value) }
-                        Text("pt").foregroundStyle(.secondary)
+                        Text("pt").foregroundStyle(DocumentSecondary())
                     }
                     HStack {
                         Text("높이")
@@ -313,7 +313,7 @@ struct HWPImageSizeSheet: View {
                             .keyboardType(.decimalPad)
                             .frame(width: 110)
                             .onChange(of: height) { _, value in updateWidth(value) }
-                        Text("pt").foregroundStyle(.secondary)
+                        Text("pt").foregroundStyle(DocumentSecondary())
                     }
                     Toggle("가로세로 비율 유지", isOn: $keepsRatio)
                 }
@@ -380,7 +380,7 @@ struct HWPImageSizeSheet: View {
                             Label("뒤로 보내기", systemImage: "square.2.layers.3d.bottom.filled")
                         }
                         Spacer()
-                        Text("\(zOrder)").foregroundStyle(.secondary).monospacedDigit()
+                        Text("\(zOrder)").foregroundStyle(DocumentSecondary()).monospacedDigit()
                         Spacer()
                         Button { zOrder = min(zOrder + 1, 100_000) } label: {
                             Label("앞으로 가져오기", systemImage: "square.2.layers.3d.top.filled")
@@ -462,7 +462,7 @@ struct HWPImageSizeSheet: View {
                 .multilineTextAlignment(.trailing)
                 .keyboardType(.decimalPad)
                 .frame(width: 110)
-            Text("pt").foregroundStyle(.secondary)
+            Text("pt").foregroundStyle(DocumentSecondary())
         }
     }
 
@@ -477,7 +477,7 @@ struct HWPImageSizeSheet: View {
                 Text(label)
                 Spacer()
                 Text("\(Int(value.wrappedValue.rounded()))")
-                    .foregroundStyle(.secondary).monospacedDigit()
+                    .foregroundStyle(DocumentSecondary()).monospacedDigit()
             }
             Slider(value: value, in: -100...100, step: 1)
                 .accessibilityLabel(label)
@@ -520,7 +520,7 @@ struct HWPImageSizeSheet: View {
                 Text(label)
                 Spacer()
                 Text("\(Int(value.wrappedValue.rounded()))%")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DocumentSecondary())
                     .monospacedDigit()
             }
             Slider(value: value, in: 0...max(0, 98 - opposite), step: 1)
@@ -583,9 +583,9 @@ struct HWPImageDescriptionSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 Section {
-                    TextEditor(text: $text)
+                    TextEditor(text: $text).documentEditorSurface()
                         .frame(minHeight: 120)
                         .accessibilityLabel("그림 설명")
                         .accessibilityIdentifier("hwp-image-description-text")

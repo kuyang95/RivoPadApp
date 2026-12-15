@@ -6,6 +6,7 @@ struct AccessibleWebBrowserView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(LocalDocumentColorTheme.homePreferenceKey) private var colorID = LocalDocumentColorTheme.defaultHomeID
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var browser: AccessibleWebBrowserModel
     @State private var address = "https://www.google.com"
@@ -54,6 +55,8 @@ struct AccessibleWebBrowserView: View {
                                     showsInboxBackButton: !embedded || showsMailInboxBackButton, contentActive: contentActive)
             } else { webBody }
         }
+        .homeColorPreference()
+        .onChange(of: colorID, initial: true) { _, _ in browser.refreshColors() }
         .onAppear { browser.resumeAIIfNeeded() }
         .onDisappear { if (browser.easyMail || browser.aiWeb) && ownsSession { browser.shutdown() } }
         .onChange(of: scenePhase) { _, phase in if (browser.easyMail || browser.aiWeb) && ownsSession { browser.setContentActive(phase == .active) } }
@@ -77,7 +80,7 @@ struct AccessibleWebBrowserView: View {
                     TextField("검색 또는 주소", text: Binding(
                         get: { addressFocused ? address : BrowserAddressDisplay.text(browser.currentAddress) },
                         set: { address = $0 }
-                    ))
+                    ), prompt: theme.homeSwatch == nil ? nil : Text("검색 또는 주소").foregroundColor(VisionCraftUI.inputPlaceholder))
                         .visionCraftAndroidText(16)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -112,21 +115,23 @@ struct AccessibleWebBrowserView: View {
                     .accessibilityValue(browser.appearanceEnabled ? "켬" : "끔, 원본 보기")
                     .accessibilityHint("페이지 배치와 입력값을 유지하면서 웹 색상 통일을 켜거나 끕니다.")
 
-                    Menu {
-                        ForEach(AccessibleWebPalette.allCases) { palette in
-                            Button {
-                                browser.palette = palette
-                                browser.appearanceEnabled = true
-                                browser.applyAppearance()
-                            } label: {
-                                if palette == browser.palette {
-                                    Label(palette.title, systemImage: "checkmark")
-                                } else { Text(palette.title) }
+                    if theme.homeSwatch == nil {
+                        Menu {
+                            ForEach(AccessibleWebPalette.allCases) { palette in
+                                Button {
+                                    browser.palette = palette
+                                    browser.appearanceEnabled = true
+                                    browser.applyAppearance()
+                                } label: {
+                                    if palette == browser.palette {
+                                        Label(palette.title, systemImage: "checkmark")
+                                    } else { Text(palette.title) }
+                                }
                             }
-                        }
-                    } label: { toolbarImage(paletteIcon) }
-                    .accessibilityLabel("웹 색 조합")
-                    .accessibilityValue(browser.palette.title)
+                        } label: { toolbarImage(paletteIcon) }
+                        .accessibilityLabel("웹 색 조합")
+                        .accessibilityValue(browser.palette.title)
+                    }
                 }
                 Menu {
                     if !browser.aiWeb {
@@ -335,11 +340,11 @@ struct AccessibleWebBrowserView: View {
 
     private var theme: RatioExperience { AccessibleWebTheme.colors }
     private var dark: Bool { browser.palette == .dark }
-    private var chromeAccent: Color { browser.easyYouTube ? theme.accent : dark ? chromeText : Color(uiColor: UIColor(hex: 0x704000)) }
-    private var chromeBackground: Color { browser.easyYouTube ? theme.background : dark ? Color(uiColor: UIColor(hex: 0x202124)) : .white }
-    private var chromeSurface: Color { browser.easyYouTube ? theme.surface : Color(uiColor: UIColor(hex: dark ? 0x292A2D : 0xF0F2F5)) }
-    private var chromeText: Color { browser.easyYouTube ? theme.text : Color(uiColor: UIColor(hex: dark ? 0xF1F3F4 : 0x283546)) }
-    private var chromeBorder: Color { browser.easyYouTube ? theme.outline : Color(uiColor: UIColor(hex: dark ? 0x9AA0A6 : 0x536176)) }
+    private var chromeAccent: Color { browser.easyYouTube || theme.homeSwatch != nil ? theme.accent : dark ? chromeText : Color(uiColor: UIColor(hex: 0x704000)) }
+    private var chromeBackground: Color { browser.easyYouTube || theme.homeSwatch != nil ? theme.background : dark ? Color(uiColor: UIColor(hex: 0x202124)) : .white }
+    private var chromeSurface: Color { browser.easyYouTube || theme.homeSwatch != nil ? theme.surface : Color(uiColor: UIColor(hex: dark ? 0x292A2D : 0xF0F2F5)) }
+    private var chromeText: Color { browser.easyYouTube || theme.homeSwatch != nil ? theme.text : Color(uiColor: UIColor(hex: dark ? 0xF1F3F4 : 0x283546)) }
+    private var chromeBorder: Color { browser.easyYouTube || theme.homeSwatch != nil ? theme.outline : Color(uiColor: UIColor(hex: dark ? 0x9AA0A6 : 0x536176)) }
     private var paletteIcon: String { dark ? "moon" : "sun.max" }
 
     private func toolbarImage(_ name: String) -> some View {
@@ -399,8 +404,8 @@ private struct NewsArticleLoadingSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let view = WKWebView()
         view.isOpaque = false
-        view.backgroundColor = UIColor(hex: 0x202124)
-        view.scrollView.backgroundColor = UIColor(hex: 0x202124)
+        view.backgroundColor = AccessibleWebTheme.pair.map { UIColor(hex: UInt32($0.backgroundHex)) } ?? UIColor(hex: 0x202124)
+        view.scrollView.backgroundColor = AccessibleWebTheme.pair.map { UIColor(hex: UInt32($0.backgroundHex)) } ?? UIColor(hex: 0x202124)
         view.scrollView.isScrollEnabled = false
         view.loadHTMLString(NewsArticlePage.loadingHTML, baseURL: nil)
         return view

@@ -206,6 +206,7 @@ final class WordAIChatViewModel: ObservableObject {
 
 @MainActor
 struct WordAIChatPanel: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
     let isAvailable: Bool
     let catalogProvider: (String) -> WordAIRetrievalCatalog?
     let snapshotProvider: (
@@ -347,14 +348,15 @@ struct WordAIChatPanel: View {
     ) -> some View {
         HStack {
             if message.role == .user { Spacer(minLength: 40) }
+            let invert = message.role == .user && homeColorIndex >= 0
             Text(message.text)
                 .font(.subheadline)
-                .foregroundStyle(VisionCraftUI.primaryText)
+                .foregroundStyle(invert ? VisionCraftUI.background : VisionCraftUI.primaryText)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 8)
                 .background(
                     message.role == .user
-                        ? VisionCraftUI.primary.opacity(0.16)
+                        ? VisionCraftUI.primary.opacity(invert ? 1 : 0.16)
                         : VisionCraftUI.surfaceVariant,
                     in: RoundedRectangle(cornerRadius: 12)
                 )
@@ -395,7 +397,7 @@ struct WordAIChatPanel: View {
                 Button("수정안 적용") {
                     chat.applyPending(using: onApply)
                 }
-                .buttonStyle(.borderedProminent)
+                .documentPrimaryButton()
             }
         }
         .padding(12)
@@ -482,16 +484,16 @@ struct WordAIChatPanel: View {
         } label: {
             Group {
                 if speechTask != nil && !stt.isRecording {
-                    ProgressView().tint(ownsVoiceRecording ? Color.white : VisionCraftUI.onAccent)
+                    ProgressView().tint(ownsVoiceRecording ? Color.documentVoiceIcon : VisionCraftUI.onAccent)
                 } else {
                     Image(systemName: ownsVoiceRecording ? "stop.fill" : "mic.fill")
                         .font(.body.weight(.bold))
-                        .foregroundStyle(ownsVoiceRecording ? Color.white : VisionCraftUI.onAccent)
+                        .foregroundStyle(ownsVoiceRecording ? Color.documentVoiceIcon : VisionCraftUI.onAccent)
                 }
             }
             .frame(width: 52, height: 52)
             .background(
-                ownsVoiceRecording ? Color.red : VisionCraftUI.accent,
+                ownsVoiceRecording ? Color.documentWarning : VisionCraftUI.accent,
                 in: RoundedRectangle(cornerRadius: 13)
             )
         }

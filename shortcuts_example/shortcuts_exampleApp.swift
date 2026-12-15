@@ -82,12 +82,14 @@ struct shortcuts_exampleApp: App {
                             AccessibleWebBrowserView()
                         case .listening:
                             ListeningView()
+                                .homeColorPreference()
                         case .easyMail:
                             AccessibleWebBrowserView(easyMail: true)
                         case .easyYouTube:
                             AccessibleWebBrowserView(easyYouTube: true)
                         case .mediaWidget(let kind):
                             RatioMediaWidgetScreen(kind: kind)
+                                .homeColorPreference()
                         case .releaseNotes:
                             HelpReleaseNotesView(
                                 notes: (try? HelpContentLibrary.releaseNotes(
@@ -106,6 +108,7 @@ struct shortcuts_exampleApp: App {
                                 .homeColorPreference()
                         case .aiDocument:
                             AIDocumentSelectionView()
+                                .documentColorPreference()
                         case .localChat(let conversationID):
                             LLMContentView(
                                 intent: .textChat(
@@ -244,7 +247,7 @@ struct shortcuts_exampleApp: App {
                             if automaticallyStartsVoiceInput {
                                 VoiceQueryResponseView(
                                     source: .text(text, kind: .text)
-                                )
+                                ).homeColorPreference()
                             } else {
                                 LLMContentView(
                                     intent: .sharedTextQuestion(
@@ -268,7 +271,7 @@ struct shortcuts_exampleApp: App {
                             if automaticallyStartsVoiceInput {
                                 VoiceQueryResponseView(
                                     source: .attachment(attachment)
-                                )
+                                ).homeColorPreference()
                             } else {
                                 LLMContentView(
                                     intent:
@@ -310,6 +313,7 @@ struct shortcuts_exampleApp: App {
                                     path = NavigationPath()
                                 }
                             )
+                            .homeColorPreference()
                             .onAppear {
                                 rivoScreenRemoteControlCenter
                                     .activate(.voiceAction)
@@ -327,7 +331,7 @@ struct shortcuts_exampleApp: App {
                             }
                         case .documentLibrary:
                             DocumentLibraryView()
-                                .homeColorPreference()
+                                .documentColorPreference()
                         case .localDocument(let fileURL):
                             Group {
                                 let pathExtension = fileURL
@@ -354,6 +358,7 @@ struct shortcuts_exampleApp: App {
                                     LocalDocumentView(fileURL: fileURL)
                                 }
                             }
+                                .documentColorPreference()
                                 .onAppear {
                                     rivoScreenRemoteControlCenter
                                         .activate(
@@ -372,6 +377,7 @@ struct shortcuts_exampleApp: App {
                             OriginalDocumentHostView(
                                 documentID: documentID
                             )
+                            .documentColorPreference()
                             .onAppear {
                                 rivoScreenRemoteControlCenter
                                     .activate(
@@ -392,6 +398,7 @@ struct shortcuts_exampleApp: App {
                                 title: title,
                                 text: text
                             )
+                            .documentColorPreference()
                             .onAppear {
                                 rivoScreenRemoteControlCenter
                                     .activate(
@@ -408,6 +415,7 @@ struct shortcuts_exampleApp: App {
                             ImageTextDocumentView(
                                 image: image
                             )
+                            .documentColorPreference()
                             .onAppear {
                                 rivoScreenRemoteControlCenter
                                     .activate(
@@ -492,8 +500,10 @@ struct shortcuts_exampleApp: App {
                             }
                         case .readerLibrary:
                             ReaderLibraryView()
+                                .homeColorPreference()
                         case .epubReader(let fileURL):
                             EPUBReaderView(fileURL: fileURL)
+                                .homeColorPreference()
                                 .onAppear {
                                     rivoScreenRemoteControlCenter
                                         .activate(
@@ -510,6 +520,7 @@ struct shortcuts_exampleApp: App {
                             RivoRemoteView()
                         case .visionLink:
                             VisionLinkView()
+                                .homeColorPreference()
                         case .magnifier:
                             MagnifierView(mode: .magnifier)
                                 .onAppear {
@@ -611,6 +622,7 @@ struct shortcuts_exampleApp: App {
                             }
                         }
                         .visionCraftRouteBackButton()
+                        .cameraAppearance(enabled: event.usesCameraColors)
                     }
                     .navigationDestination(for: ShortcutRouter.IntentEvent.self) { event in
                         Group {
@@ -671,16 +683,17 @@ struct shortcuts_exampleApp: App {
                          
                             if let image {
                                   let _ = RVLogger.d("무사히?2")
-                                  VoiceQueryResponseView(source: .image(image))
+                                  VoiceQueryResponseView(source: .image(image)).homeColorPreference()
                               } else if let document {
                                   let _ = RVLogger.d("무사히?2")
-                                  VoiceQueryResponseView(source: .text(document))
+                                  VoiceQueryResponseView(source: .text(document)).homeColorPreference()
                               } else {
                                   EmptyView()
                               }
                             }
                         }
                         .visionCraftRouteBackButton()
+                        .cameraAppearance(enabled: event.usesCameraColors)
                     }
                
             }
@@ -839,7 +852,7 @@ struct shortcuts_exampleApp: App {
                         )
                 )
             }
-            .overlay { VisionCraftSplashShine() }
+            .overlay { VisionCraftSplashShine().homeColorPreference() }
             
         }
         .environment(

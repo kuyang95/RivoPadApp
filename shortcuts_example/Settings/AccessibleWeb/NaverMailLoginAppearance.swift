@@ -103,7 +103,7 @@ enum NaverMailLoginAppearance {
     ${scope} .find_wrap .find_text { color:${theme.text}!important; }
     ${scope} .find_wrap .find_text.green { color:${theme.link}!important; }
     ${scope} :is(.form_message,.form_message *) { white-space:normal!important; overflow-wrap:anywhere; }
-    ${scope} .form_message.error { color:#FFB4AB!important; }
+    ${scope} .form_message.error { color:${theme.custom ? theme.text : '#FFB4AB'}!important; }
     ${scope} :is(a,button,input):focus-visible {
       outline:2px solid ${theme.link}!important; outline-offset:2px!important;
     }

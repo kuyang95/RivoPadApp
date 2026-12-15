@@ -47,13 +47,13 @@ struct ExcelEditingToolsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 Section(LocalizedStringKey(panel == .freezing ? "기준 셀" : "적용 범위")) {
                     TextField(panel == .freezing ? "B3" : "A1:D10", text: $rangeText)
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
                         .accessibilityLabel(LocalizedStringKey(panel == .freezing ? "기준 셀" : "셀 범위"))
-                    if let range, panel != .freezing { Text(AppLocalization.format("%lld개 셀", range.cellCount)).font(.caption).foregroundStyle(.secondary) }
+                    if let range, panel != .freezing { Text(AppLocalization.format("%lld개 셀", range.cellCount)).font(.caption).foregroundStyle(DocumentSecondary()) }
                 }
                 switch panel {
                 case .range: rangeTools
@@ -64,7 +64,7 @@ struct ExcelEditingToolsView: View {
                 case .freezing: freezingTools
                 }
                 if !viewModel.status.isEmpty {
-                    Section { Text(viewModel.status).font(.footnote).foregroundStyle(.secondary) }
+                    Section { Text(viewModel.status).font(.footnote).foregroundStyle(DocumentSecondary()) }
                 }
             }
             .navigationTitle(LocalizedStringKey(panel.rawValue))
@@ -75,7 +75,7 @@ struct ExcelEditingToolsView: View {
                 }
             }
             .disabled(viewModel.isSaving)
-            .overlay { if viewModel.isSaving { ProgressView().padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
+            .overlay { if viewModel.isSaving { ProgressView().padding(24).background(DocumentMaterial(), in: RoundedRectangle(cornerRadius: 16)) } }
         }
         .tint(VisionCraftUI.primary)
         .onAppear(perform: loadSelection)
@@ -197,7 +197,7 @@ struct ExcelEditingToolsView: View {
                     LabeledContent("병합 범위", value: expanded.reference)
                     LabeledContent("남는 셀", value: expanded.start.reference)
                     Text(String((sheet.cells[expanded.start]?.editText ?? AppLocalization.string("빈 셀")).prefix(160)))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(DocumentSecondary())
                 }
                 Toggle("병합 후 가운데 정렬", isOn: $centerMergedCell)
                 Button("셀 병합") { prepareMerge() }
@@ -224,7 +224,7 @@ struct ExcelEditingToolsView: View {
             Section("현재 고정") {
                 let panes = viewModel.selectedSheet?.frozenPanes ?? .none
                 Text(panes.isEnabled ? AppLocalization.format("위쪽 %lld개 행 · 왼쪽 %lld개 열", panes.rows, panes.columns) : AppLocalization.string("고정 없음"))
-                if viewModel.workbook?.protection.lockWindows == true { Text("창 구성이 보호된 문서는 틀 고정을 바꿀 수 없습니다.").foregroundStyle(.secondary) }
+                if viewModel.workbook?.protection.lockWindows == true { Text("창 구성이 보호된 문서는 틀 고정을 바꿀 수 없습니다.").foregroundStyle(DocumentSecondary()) }
             }
             Section {
                 Button("첫 행 고정") { run(.freezePanes(.init(rows: 1, columns: 0))) }
@@ -235,7 +235,7 @@ struct ExcelEditingToolsView: View {
                 }.disabled(range?.start == nil || range?.start == ExcelCellAddress(row: 1, column: 1))
                 if let address = range?.start {
                     Text(AppLocalization.format("%@ 기준: 위쪽 %lld개 행과 왼쪽 %lld개 열을 고정합니다.", address.reference, address.row - 1, address.column - 1))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(DocumentSecondary())
                 }
                 Button("틀 고정 해제") { run(.freezePanes(.none)) }
                     .disabled(viewModel.selectedSheet?.frozenPanes.isEnabled != true)
@@ -287,7 +287,7 @@ struct ExcelEditingToolsView: View {
                 .disabled(!canEdit || range == nil)
             Section("찾기·바꾸기") {
                 TextField("찾을 내용", text: $viewModel.findText)
-                Text(AppLocalization.format("검색 결과 %lld개", viewModel.findResults.count)).foregroundStyle(.secondary)
+                Text(AppLocalization.format("검색 결과 %lld개", viewModel.findResults.count)).foregroundStyle(DocumentSecondary())
                 Button("다음 결과") { viewModel.findNext() }.disabled(viewModel.findText.isEmpty)
                 TextField("바꿀 내용", text: $replacement)
                 Button("현재 셀 바꾸기") { viewModel.replaceFound(all: false, replacement: replacement) }.disabled(!canEdit || viewModel.findText.isEmpty)

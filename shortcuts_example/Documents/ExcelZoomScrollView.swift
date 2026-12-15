@@ -164,7 +164,7 @@ final class ExcelZoomScrollController<Content: View>: UIViewController, UIScroll
         zoomContentView.addSubview(host.view)
         host.didMove(toParent: self)
         for line in [frozenRowLine, frozenColumnLine] {
-            line.backgroundColor = .separator
+            line.backgroundColor = DocumentPalette.color(.separator)
             line.isUserInteractionEnabled = false
             line.accessibilityElementsHidden = true
             scrollView.addSubview(line)
@@ -404,7 +404,7 @@ final class ExcelZoomScrollController<Content: View>: UIViewController, UIScroll
             else {
                 surface = FrozenSurface(content: makeContent(visible, renderZoomScale))
                 surface.clip.clipsToBounds = true
-                surface.clip.backgroundColor = .systemBackground
+                surface.clip.backgroundColor = DocumentPalette.color(.systemBackground, background: true)
                 scrollView.addSubview(surface.clip)
                 addChild(surface.host)
                 surface.host.safeAreaRegions = []

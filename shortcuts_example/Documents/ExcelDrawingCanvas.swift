@@ -96,11 +96,11 @@ private struct ExcelDrawingChartPreview: View {
         VStack(spacing: 8) {
             Text(chart.title).font(.headline).lineLimit(2)
             if !data.supported {
-                Image(systemName: "chart.bar.xaxis").font(.largeTitle).foregroundStyle(.secondary)
-                Text("이 차트는 미리보기를 지원하지 않습니다. 위치와 크기는 바꿀 수 있습니다.").font(.caption).foregroundStyle(.secondary)
+                Image(systemName: "chart.bar.xaxis").font(.largeTitle).foregroundStyle(DocumentSecondary())
+                Text("이 차트는 미리보기를 지원하지 않습니다. 위치와 크기는 바꿀 수 있습니다.").font(.caption).foregroundStyle(DocumentSecondary())
                 Spacer(minLength: 0)
             } else if data.series.allSatisfy({ $0.points.isEmpty }) {
-                Text("표시할 숫자 데이터가 없습니다.").font(.caption).foregroundStyle(.secondary)
+                Text("표시할 숫자 데이터가 없습니다.").font(.caption).foregroundStyle(DocumentSecondary())
             } else if chart.kind == .pie || chart.kind == .doughnut {
                 Chart(data.series.first?.points.filter { $0.value > 0 } ?? []) { point in
                     SectorMark(angle: .value("값", point.value), innerRadius: .ratio(chart.kind == .doughnut ? 0.55 : 0))
@@ -132,7 +132,7 @@ private struct ExcelDrawingChartPreview: View {
             }
         }
         .padding(12)
-        .background(.background)
+        .background(Color(uiColor: DocumentPalette.color(.systemBackground, background: true)))
         .overlay(Rectangle().stroke(.quaternary))
     }
     /// Bars sit on a category axis (an Int `x` would make it numeric: hairline bars, the last one on the

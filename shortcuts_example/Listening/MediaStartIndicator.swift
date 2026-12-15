@@ -4,9 +4,13 @@ enum MediaStartKind { case radio, podcast, film }
 
 struct MediaStartIndicator: View {
     let kind: MediaStartKind
+    @Environment(\.homeColorIndex) private var homeColorIndex
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let pair = LocalDocumentColorTheme.all.indices.contains(homeColorIndex) ? LocalDocumentColorTheme.all[homeColorIndex] : nil
+        let ink = pair.map { UIColor(hex: UInt32($0.foregroundHex)).cgColor }
+        let paper = pair.map { UIColor(hex: UInt32($0.backgroundHex)).cgColor }
         TimelineView(.animation(minimumInterval: 1.0 / 24, paused: reduceMotion)) { timeline in
             Canvas { context, size in
                 let t = reduceMotion ? 0.7 : timeline.date.timeIntervalSinceReferenceDate
@@ -14,7 +18,9 @@ struct MediaStartIndicator: View {
                 context.translateBy(x: size.width / 2 - 44 * scale, y: size.height / 2 - 36 * scale)
                 context.scaleBy(x: scale, y: scale)
                 context.withCGContext { cg in
-                    let art = MediaArtwork(cg: cg)
+                    let art = MediaArtwork(cg: cg, ivory: ink ?? UIColor(hex: 0xF4F5EF).cgColor,
+                                           mint: ink ?? UIColor(hex: 0xCCE7D3).cgColor,
+                                           forest: paper ?? UIColor(hex: 0x14271E).cgColor)
                     switch kind {
                     case .radio: art.radio(t)
                     case .podcast: art.podcast(t)
@@ -32,9 +38,9 @@ struct MediaStartIndicator: View {
 
 private struct MediaArtwork {
     let cg: CGContext
-    let ivory = UIColor(red: 244/255, green: 245/255, blue: 239/255, alpha: 1).cgColor
-    let mint = UIColor(red: 204/255, green: 231/255, blue: 211/255, alpha: 1).cgColor
-    let forest = UIColor(red: 20/255, green: 39/255, blue: 30/255, alpha: 1).cgColor
+    let ivory: CGColor
+    let mint: CGColor
+    let forest: CGColor
 
     func line(_ x: Double, _ y: Double, _ x2: Double, _ y2: Double, _ color: CGColor, _ width: Double) {
         cg.setStrokeColor(color); cg.setLineWidth(width); cg.setLineCap(.round)

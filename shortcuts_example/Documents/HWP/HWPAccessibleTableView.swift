@@ -88,7 +88,7 @@ struct HWPAccessibleRowButton: View {
             .multilineTextAlignment(.leading)
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isSelected ? VisionCraftUI.primary.opacity(0.13) : VisionCraftUI.surface,
+            .background(isSelected ? Color.documentSelection : VisionCraftUI.surface,
                 in: RoundedRectangle(cornerRadius: 14))
             .overlay {
                 RoundedRectangle(cornerRadius: 14)
@@ -157,7 +157,7 @@ struct HWPAccessibleRowEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 if !row.spanningCells.isEmpty {
                     Section("위 행과 병합된 셀") {
                         ForEach(row.spanningCells) { cell in

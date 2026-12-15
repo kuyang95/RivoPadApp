@@ -2971,6 +2971,7 @@ struct HWPDocumentView: View {
             }
         }
         .foregroundStyle(.black)
+        .environment(\.homeColorIndex, -1)
         .padding(.leading, leadingPadding)
         .padding(.trailing, trailingPadding)
         .padding(.top, max(20, layout.headerMarginPoints * scale))
@@ -3431,7 +3432,7 @@ struct HWPDocumentView: View {
             .padding(12)
             .background(
                 isMarked
-                    ? VisionCraftUI.primary.opacity(0.13)
+                    ? Color.documentSelection
                     : VisionCraftUI.surface,
                 in: RoundedRectangle(cornerRadius: 14)
             )
@@ -3653,7 +3654,7 @@ struct HWPDocumentView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("선택한 문단 편집")
                 .font(.headline)
-            TextEditor(text: $viewModel.editorText)
+            TextEditor(text: $viewModel.editorText).documentEditorSurface()
                 .font(.body)
                 .frame(minHeight: 90, maxHeight: 170)
                 .padding(8)
@@ -3681,7 +3682,7 @@ struct HWPDocumentView: View {
                 .accessibilityHint("나누기·합치기, 글자·문단 서식, 표·링크·각주·쪽 나누기를 편집합니다.")
                 .accessibilityIdentifier("hwp-open-paragraph-editor")
                 Button("문단 적용") { viewModel.commitEditorChange() }
-                    .buttonStyle(.borderedProminent)
+                    .documentPrimaryButton()
                     .disabled(!viewModel.canEditSelectedBlock)
             }
         }
@@ -3711,7 +3712,7 @@ struct HWPDocumentView: View {
                             .font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 16)
                             .frame(minHeight: 48)
-                            .background(aiPanelPresented ? Color.accentColor.opacity(0.12) : .clear,
+                            .background(aiPanelPresented ? Color.documentAccent.opacity(0.12) : .clear,
                                         in: RoundedRectangle(cornerRadius: 8))
                     }
                     .buttonStyle(.plain)

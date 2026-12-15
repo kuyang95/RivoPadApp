@@ -91,7 +91,7 @@ struct HWPRangeNotice: View {
             Section {
                 Text(text)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.documentWarning)
                     .accessibilityIdentifier("hwp-range-notice")
             }
             .onAppear { announce(text) }

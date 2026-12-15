@@ -1354,6 +1354,8 @@ struct RivoQuickMenuOverlay: View {
         LocalDocumentColorTheme.all[LocalDocumentColorTheme.sharedIndex(for: homeColorID)]
     }
 
+    private var usesPair: Bool { LocalDocumentColorTheme.homeTheme(id: homeColorID) != nil }
+
     private var backgroundColor: Color {
         color(hex: theme.backgroundHex)
     }
@@ -1449,10 +1451,11 @@ struct RivoQuickMenuOverlay: View {
                     .labelStyle(.iconOnly)
                     .font(.system(size: 25, weight: .bold))
                     .frame(width: 58, height: 58)
+                    .foregroundStyle(usesPair && controlCenter.isKeyGuidePresented ? backgroundColor : foregroundColor)
                     .background(
                         controlCenter.isKeyGuidePresented
-                            ? accentColor.opacity(0.28)
-                            : foregroundColor.opacity(0.14)
+                            ? accentColor.opacity(usesPair ? 1 : 0.28)
+                            : foregroundColor.opacity(usesPair ? 0 : 0.14)
                     )
                     .clipShape(Circle())
                     .accessibilityValue(
@@ -1475,7 +1478,7 @@ struct RivoQuickMenuOverlay: View {
                     .font(.system(size: 25, weight: .bold))
                     .frame(width: 58, height: 58)
                     .background(
-                        foregroundColor.opacity(0.14)
+                        foregroundColor.opacity(usesPair ? 0 : 0.14)
                     )
                     .clipShape(Circle())
 
@@ -1489,7 +1492,7 @@ struct RivoQuickMenuOverlay: View {
                     .font(.system(size: 28, weight: .bold))
                     .frame(width: 58, height: 58)
                     .background(
-                        foregroundColor.opacity(0.14)
+                        foregroundColor.opacity(usesPair ? 0 : 0.14)
                     )
                     .clipShape(Circle())
                 }
@@ -1666,7 +1669,7 @@ struct RivoQuickMenuOverlay: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
         .background(
-            foregroundColor.opacity(0.1)
+            foregroundColor.opacity(usesPair ? 0 : 0.1)
         )
         .clipShape(
             RoundedRectangle(
@@ -1743,10 +1746,7 @@ struct RivoQuickMenuOverlay: View {
             .frame(minHeight: 82)
             .frame(maxWidth: .infinity)
             .background(
-                isSelected
-                    ? accentColor.opacity(0.16)
-                    : foregroundColor
-                        .opacity(0.12)
+                usesPair ? backgroundColor : (isSelected ? accentColor.opacity(0.16) : foregroundColor.opacity(0.12))
             )
             .clipShape(
                 RoundedRectangle(
@@ -1808,12 +1808,12 @@ struct RivoQuickMenuOverlay: View {
                 .foregroundStyle(foregroundColor)
                 .frame(width: 48, height: 48)
                 .background(
-                    foregroundColor.opacity(0.14),
+                    foregroundColor.opacity(usesPair ? 0 : 0.14),
                     in: Circle()
                 )
                 .overlay {
                     Circle().strokeBorder(
-                        foregroundColor.opacity(0.5),
+                        foregroundColor.opacity(usesPair ? 1 : 0.5),
                         lineWidth: 1
                     )
                 }
@@ -1893,14 +1893,12 @@ struct RivoQuickMenuOverlay: View {
             }
             .foregroundStyle(foregroundColor)
             .opacity(
-                isSelected || homeColorID != LocalDocumentColorTheme.defaultHomeID ? 1 : 0.62
+                isSelected || usesPair ? 1 : 0.62
             )
             .frame(maxWidth: .infinity)
             .frame(height: isSelected ? 214 : 164)
             .background(
-                isSelected
-                    ? accentColor.opacity(0.16)
-                    : foregroundColor.opacity(0.1)
+                usesPair ? backgroundColor : (isSelected ? accentColor.opacity(0.16) : foregroundColor.opacity(0.1))
             )
             .clipShape(
                 RoundedRectangle(
@@ -1916,7 +1914,7 @@ struct RivoQuickMenuOverlay: View {
                 .stroke(
                     isSelected
                         ? accentColor
-                        : foregroundColor.opacity(0.28),
+                        : foregroundColor.opacity(usesPair ? 1 : 0.28),
                     lineWidth: isSelected ? 4 : 1
                 )
             }

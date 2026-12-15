@@ -20,9 +20,9 @@ struct VisionCraftCameraControlMetrics: Equatable {
     var showsTileIcons: Bool { !isCompact }
 }
 
-/// Android `VcCamControl`: 모서리 16, 1.5pt 흰 테두리, #171717 면, 아이콘 28 + 라벨(16 SemiBold) + 상태(14 Medium).
+/// Android `VcCamControl`: 모서리 16, 기본 1.5pt 흰 테두리, #171717 면, 아이콘 28 + 라벨(16 SemiBold) + 상태(14 Medium).
 /// 켬 상태는 #FFA05C 면 + #2B1200 글자, 상태 글자는 Bold. `isToggle` 이면 스크린리더에 스위치처럼 값과 함께 읽힌다.
-/// `isOutlineHighlighted` 는 접힌 설정 타일처럼 "안에 켜진 것이 있다"를 3pt 주황 테두리로 알린다.
+/// `isOutlineHighlighted` 는 접힌 설정 타일처럼 "안에 켜진 것이 있다"를 3pt 강조 테두리로 알린다.
 final class VisionCraftCameraControlTile: UIControl {
     private let iconView = UIImageView()
     private let titleLabel = UILabel()
@@ -176,6 +176,9 @@ final class VisionCraftCameraControlTile: UIControl {
             stack.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 8),
             stack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -8),
         ])
+        registerForTraitChanges([HomeColorTrait.self]) {
+            (tile: VisionCraftCameraControlTile, _: UITraitCollection) in tile.refreshColors()
+        }
         refreshColors()
     }
 
@@ -188,10 +191,11 @@ final class VisionCraftCameraControlTile: UIControl {
 
     private func refreshColors() {
         let on = isOn == true
-        let textColor = on ? Self.onText : Self.text
+        let inverted = on || (isHighlighted && traitCollection[HomeColorTrait.self] >= 0)
+        let textColor = inverted ? Self.onText : Self.text
         iconView.tintColor = textColor
         titleLabel.textColor = textColor
-        stateLabel.textColor = on ? Self.onText : Self.secondaryText
+        stateLabel.textColor = inverted ? Self.onText : Self.secondaryText
         stateLabel.font = UIFontMetrics(forTextStyle: .footnote)
             .scaledFont(for: .systemFont(ofSize: 14, weight: on ? .bold : .medium))
         invalidateIntrinsicContentSize()
@@ -199,7 +203,8 @@ final class VisionCraftCameraControlTile: UIControl {
             ? Self.on
             : (isHighlighted ? Self.pressedSurface : Self.surface)
         layer.borderWidth = isOutlineHighlighted ? 3 : 1.5
-        layer.borderColor = (on || isOutlineHighlighted) ? Self.on.cgColor : Self.outline.cgColor
+        let border = (on || isOutlineHighlighted) ? Self.on : Self.outline
+        layer.borderColor = border.resolvedColor(with: traitCollection).cgColor
     }
 
     private func refreshAccessibility() {
@@ -259,7 +264,7 @@ final class VisionCraftCameraShutterButton: UIControl {
 
     private func configure() {
         translatesAutoresizingMaskIntoConstraints = false
-        backgroundColor = .white
+        backgroundColor = UIColor(VisionCraftCameraUI.text)
         isAccessibilityElement = true
         accessibilityTraits = .button
 
@@ -297,6 +302,9 @@ final class VisionCraftCameraShutterButton: UIControl {
             label.leadingAnchor.constraint(greaterThanOrEqualTo: fillView.leadingAnchor, constant: 4),
             label.trailingAnchor.constraint(lessThanOrEqualTo: fillView.trailingAnchor, constant: -4),
         ])
+        registerForTraitChanges([HomeColorTrait.self]) {
+            (button: VisionCraftCameraShutterButton, _: UITraitCollection) in button.refreshColors()
+        }
         refreshColors()
     }
 
@@ -311,11 +319,14 @@ final class VisionCraftCameraShutterButton: UIControl {
     }
 
     private func refreshColors() {
-        if isSpecial {
+        if isHighlighted && traitCollection[HomeColorTrait.self] >= 0 {
+            fillView.backgroundColor = Self.ring
+            label.textColor = UIColor(VisionCraftCameraUI.text)
+        } else if isSpecial {
             fillView.backgroundColor = Self.on
             label.textColor = Self.onText
         } else {
-            fillView.backgroundColor = isHighlighted ? Self.pressed : .white
+            fillView.backgroundColor = isHighlighted ? Self.pressed : UIColor(VisionCraftCameraUI.text)
             label.textColor = Self.ring
         }
     }

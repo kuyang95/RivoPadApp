@@ -153,6 +153,7 @@ final class ExcelAIChatViewModel: ObservableObject {
 
 @MainActor
 struct ExcelAIChatPanel: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
     var isPresented = true
     let isAvailable: Bool
     let isLargeWorkbook: Bool
@@ -278,14 +279,15 @@ struct ExcelAIChatPanel: View {
             if message.role == .user {
                 Spacer(minLength: 40)
             }
+            let invert = message.role == .user && homeColorIndex >= 0
             Text(message.text)
                 .font(.subheadline)
-                .foregroundStyle(VisionCraftUI.primaryText)
+                .foregroundStyle(invert ? VisionCraftUI.background : VisionCraftUI.primaryText)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 8)
                 .background(
                     message.role == .user
-                        ? VisionCraftUI.primary.opacity(0.16)
+                        ? VisionCraftUI.primary.opacity(invert ? 1 : 0.16)
                         : VisionCraftUI.surfaceVariant,
                     in: RoundedRectangle(
                         cornerRadius: 12,
@@ -344,10 +346,10 @@ struct ExcelAIChatPanel: View {
                         : "mic.fill"
                 )
                 .font(.body.weight(.bold))
-                .foregroundStyle(stt.isRecording ? Color.white : VisionCraftUI.onAccent)
+                .foregroundStyle(stt.isRecording ? Color.documentVoiceIcon : VisionCraftUI.onAccent)
                 .frame(width: 52, height: 52)
                 .background(
-                    stt.isRecording ? Color.red : VisionCraftUI.accent,
+                    stt.isRecording ? Color.documentWarning : VisionCraftUI.accent,
                     in: RoundedRectangle(
                         cornerRadius: 13,
                         style: .continuous

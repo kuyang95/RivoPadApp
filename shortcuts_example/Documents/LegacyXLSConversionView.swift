@@ -232,7 +232,7 @@ struct LegacyXLSConversionView: View {
                 ) {
                     showsLossNotice = true
                 }
-                .buttonStyle(.borderedProminent)
+                .documentPrimaryButton()
             }
             .frame(
                 maxWidth: .infinity,
@@ -377,7 +377,9 @@ struct LegacyXLSConversionView: View {
                         row
                     )
                 )
+                .documentRowAppearance()
             }
+            .documentListAppearance()
             .listStyle(.plain)
         }
     }

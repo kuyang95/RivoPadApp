@@ -55,7 +55,7 @@ struct HWPColumnSetupSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 HWPRangeNotice(problems: rangeProblems.problems, showsHelp: rangeProblems.showsHelp)
                 if selection.layouts.count > 1 {
                     Section {

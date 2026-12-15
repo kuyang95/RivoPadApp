@@ -189,12 +189,20 @@ final class LauncherUtilityStore: NSObject, ObservableObject, UNUserNotification
 }
 
 private struct UtilityButton: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
     var title: String
     var selected = false
     var action: () -> Void
     var body: some View {
-        Button(action: action) { Text(title).visionCraftAndroidText(18).fontWeight(selected ? .bold : .regular).underline(selected).padding(.horizontal, 12).frame(minWidth: 48, minHeight: 52)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(.primary.opacity(0.55), lineWidth: 1)) }.accessibilityAddTraits(selected ? [.isSelected] : [])
+        let custom = homeColorIndex >= 0
+        let shape = RoundedRectangle(cornerRadius: 12)
+        Button(action: action) {
+            Text(title).visionCraftAndroidText(18).fontWeight(selected ? .bold : .regular).underline(selected)
+                .padding(.horizontal, 12).frame(minWidth: 48, minHeight: 52)
+                .foregroundStyle(custom && selected ? VisionCraftUI.onAccent : HomeColorRole.foreground.media(0xF8F5EC))
+                .background(custom && selected ? VisionCraftUI.accent : Color.clear, in: shape)
+                .overlay(shape.stroke(custom ? VisionCraftUI.primaryText : Color.primary.opacity(0.55), lineWidth: 1))
+        }.accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }
 struct RatioUtilityWidget: View {
@@ -211,7 +219,10 @@ struct RatioUtilityWidget: View {
     @State private var draftMinutes = 5
     @State private var draftAlarm = false
     @State private var draftTime = Date()
-    private let style = RatioExperience()
+    private var style: RatioExperience {
+        let pair = selectedFill == nil ? DocumentPalette.theme(homeColorIndex) : nil
+        return RatioExperience(homeSwatch: pair.map(VisionCraftSelectionSwatch.init(theme:)))
+    }
     private var selectedFill: Color? { ratioPalette.first { $0.id == widget.colorKey }?.color }
     private var ink: Color { selectedFill == nil ? style.text : style.ink }
     private var defaultTimer: Bool { widget.isTimer && selectedFill == nil }
@@ -222,7 +233,7 @@ struct RatioUtilityWidget: View {
             }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
         }.foregroundStyle(ink).tint(ink).buttonStyle(.plain)
             .background(selectedFill ?? (defaultTimer ? style.timer : style.surface), in: style.shape)
-            .overlay { style.shape.strokeBorder(ink.opacity(0.65), lineWidth: 1).allowsHitTesting(false) }
+            .overlay { style.shape.strokeBorder(ink.opacity(style.homeSwatch == nil ? 0.65 : 1), lineWidth: 1).allowsHitTesting(false) }
             .onLongPressGesture(perform: onEdit)
             .accessibilityAction(named: "위젯 설정") { onEdit() }
             .sheet(isPresented: $showsSettings) { timerSettings }
@@ -250,7 +261,7 @@ struct RatioUtilityWidget: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 Text("\(Int(weather.temperature.rounded()))°").visionCraftAndroidText(56).fixedSize()
                             }
-                            LauncherWeatherArtwork(code: weather.code).frame(width: 64, height: 64)
+                            LauncherWeatherArtwork(code: weather.code, pair: style.homeSwatch).frame(width: 64, height: 64)
                         }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }.accessibilityHint("날씨 상세 정보 열기")
                 }
@@ -328,21 +339,29 @@ struct RatioUtilityWidget: View {
         }
     }
     private func timerControl(_ image: String, label: String, prominent: Bool = false, action: @escaping () -> Void) -> some View {
-        let fill = prominent ? style.timerButton : ink.opacity(0.12)
+        let fill = prominent ? (style.homeSwatch == nil ? style.timerButton : ink) : ink.opacity(0.12)
         return Button(action: action) {
             Image(systemName: image).font(.system(size: 28)).frame(width: 56, height: 56)
-                .foregroundStyle(prominent ? style.timerButtonInk : ink)
+                .foregroundStyle(prominent ? (style.homeSwatch == nil ? style.timerButtonInk : style.background) : ink)
                 .background {
                     if widget.isTimer { style.shape.fill(fill) }
                     else { Circle().fill(fill) }
                 }
         }.accessibilityLabel(label)
     }
+    @Environment(\.homeColorIndex) private var homeColorIndex
     private var timerSettings: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Picker("종류", selection: $draftAlarm) { Text("타이머").tag(false); Text("알람").tag(true) }.pickerStyle(.segmented)
+                    if homeColorIndex >= 0 {
+                        HStack {
+                            UtilityButton(title: AppLocalization.string("타이머"), selected: !draftAlarm) { draftAlarm = false }
+                            UtilityButton(title: AppLocalization.string("알람"), selected: draftAlarm) { draftAlarm = true }
+                        }.buttonStyle(.plain)
+                    } else {
+                        Picker("종류", selection: $draftAlarm) { Text("타이머").tag(false); Text("알람").tag(true) }.pickerStyle(.segmented)
+                    }
                     if draftAlarm {
                         DatePicker("알람 시각", selection: $draftTime, displayedComponents: .hourAndMinute).datePickerStyle(.wheel)
                     } else {
@@ -354,7 +373,10 @@ struct RatioUtilityWidget: View {
                         }
                     }
                 }.padding(24)
-            }.navigationTitle("시간 설정")
+            }
+            .background(homeColorIndex >= 0 ? VisionCraftUI.background : Color.clear)
+            .toolbarBackground(homeColorIndex >= 0 ? VisionCraftUI.background : Color.clear, for: .navigationBar)
+            .navigationTitle("시간 설정")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("취소") { showsSettings = false } }
                     ToolbarItem(placement: .confirmationAction) { Button("적용") {
@@ -364,7 +386,9 @@ struct RatioUtilityWidget: View {
                     } }
                 }
         }.presentationDetents([.medium, .large])
-            .tint(RatioExperience().text).foregroundStyle(RatioExperience().text).preferredColorScheme(.dark)
+            .tint(HomeColorRole.foreground.media(0xF8F5EC))
+            .foregroundStyle(HomeColorRole.foreground.media(0xF8F5EC))
+            .preferredColorScheme(DocumentPalette.scheme(homeColorIndex) ?? .dark)
     }
     private var presets: some View {
         ForEach([5, 10, 25], id: \.self) { minutes in UtilityButton(title: "\(minutes)분", selected: draftMinutes == minutes) { draftMinutes = minutes } }

@@ -45,20 +45,23 @@ enum VisionCraftUI {
     }
 }
 
-/// 카메라 미리보기 위 버튼 고정색. Android `camera/CameraControls.kt` 상단과 같다.
-/// 미리보기를 가리지 않도록 띠를 깔지 않고 버튼 자체가 대비를 만든다.
+/// Camera controls use the shared palette independently of the magnifier's image filter.
+/// Without a preset, controls retain their fixed high-contrast defaults in both appearances.
 enum VisionCraftCameraUI {
-    static let surface = VisionCraftUI.fixedColor(0x171717)
-    static let pressed = VisionCraftUI.fixedColor(0x3A3A3A)
-    static let outline = Color.white
-    static let text = Color.white
-    static let secondaryText = VisionCraftUI.fixedColor(0xD6DCE6)
-    static let on = VisionCraftUI.fixedColor(0xFFA05C)
-    static let onText = VisionCraftUI.fixedColor(0x2B1200)
-    static let mode = VisionCraftUI.fixedColor(0x283546)
-    static let modeOutline = VisionCraftUI.fixedColor(0xF0F4FA)
-    static let shutterRing = VisionCraftUI.fixedColor(0x171717)
-    static let shutterPressed = VisionCraftUI.fixedColor(0xD0D0D0)
+    static let surface = HomeColorRole.background.media(0x171717)
+    static let pressed = HomeColorRole.foreground.media(0x3A3A3A)
+    static let text = HomeColorRole.foreground.media(0xFFFFFF)
+    static let outline = text
+    static let secondaryText = HomeColorRole.hint.media(0xD6DCE6)
+    static let on = HomeColorRole.foreground.media(0xFFA05C)
+    static let onText = HomeColorRole.background.media(0x2B1200)
+    static let mode = HomeColorRole.background.media(0x283546)
+    static let shutterRing = surface
+    static let shutterPressed = HomeColorRole.background.media(0xD0D0D0)
+    static let statusBand = HomeColorRole.foreground.color(light: 0x283546, dark: 0xF0F4FA, defaultOpacity: 0.88)
+    static let overlay = HomeColorRole.background.media(0, opacity: 0.65)
+    static let readingPanel = HomeColorRole.background.media(0, opacity: 0.92)
+    static let previewBacking = HomeColorRole.background.media(0, opacity: 0)
 }
 
 extension UIColor {
@@ -526,7 +529,7 @@ struct VisionCraftBackButton: View {
     enum Style {
         /// 밝은 화면 배경 위. Primary 색 chevron.
         case standard
-        /// 카메라 프리뷰 위. 흰색 chevron + 그림자, 배경 없음.
+        /// 기본 색상은 흰색 chevron과 그림자. 조합 사용 시 바탕색 받침을 둔다.
         case overlay
     }
 
@@ -552,9 +555,10 @@ struct VisionCraftBackButton: View {
             .frame(width: 30, height: 30)
             .foregroundStyle(
                 tint ?? (style == .overlay
-                    ? Color.white
+                    ? VisionCraftCameraUI.text
                     : VisionCraftUI.primary)
             )
+            .background(style == .overlay ? VisionCraftCameraUI.previewBacking : Color.clear, in: Circle())
             .shadow(
                 color: .black.opacity(
                     style == .overlay ? 0.55 : 0

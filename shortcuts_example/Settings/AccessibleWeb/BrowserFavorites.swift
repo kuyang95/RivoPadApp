@@ -45,6 +45,7 @@ enum BrowserFavorites {
     }
 }
 struct BrowserAddFavoriteView: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
     var save: (String, String) async -> Bool
     @Environment(\.dismiss) private var dismiss
     @State private var saving = false
@@ -54,10 +55,17 @@ struct BrowserAddFavoriteView: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("웹 주소", text: $address).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL).frame(minHeight: 52).disabled(saving)
-                if saving { ProgressView("사이트 정보를 가져오는 중…") }
-                if invalid { Text("올바른 웹 주소를 입력해 주세요. 즐겨찾기는 최대 24개까지 추가할 수 있습니다.") }
-            }.navigationTitle("즐겨찾기 추가")
+                Group {
+                    TextField("웹 주소", text: $address).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL).frame(minHeight: 52).disabled(saving)
+                    if saving { ProgressView("사이트 정보를 가져오는 중…") }
+                    if invalid { Text("올바른 웹 주소를 입력해 주세요. 즐겨찾기는 최대 24개까지 추가할 수 있습니다.") }
+                }
+                .listRowBackground(homeColorIndex < 0 ? nil : VisionCraftUI.background)
+            }
+            .scrollContentBackground(homeColorIndex < 0 ? .automatic : .hidden)
+            .background(homeColorIndex < 0 ? Color.clear : VisionCraftUI.background)
+            .foregroundStyle(homeColorIndex < 0 ? Color.primary : VisionCraftUI.primaryText)
+            .navigationTitle("즐겨찾기 추가")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {

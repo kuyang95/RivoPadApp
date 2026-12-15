@@ -90,7 +90,7 @@ struct ExcelEditRowView: View {
     }
 
     private var fields: some View {
-        Form {
+        DocumentForm {
             ForEach(session.fields) { field in
                 LabeledContent {
                     if field.dropdownValues.isEmpty {

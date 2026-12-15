@@ -3,6 +3,7 @@ import SwiftUI
 struct WidgetRefreshRow: View {
     let updatedAt: Date?
     let ink: Color
+    var updatedTimeColor: Color? = nil
     let busy: Bool
     let enabled: Bool
     let refreshLabel: LocalizedStringKey
@@ -29,7 +30,7 @@ struct WidgetRefreshRow: View {
     @ViewBuilder private var updatedTime: some View {
         if let updatedAt {
             Text("\(updatedAt.formatted(date: .omitted, time: .shortened)) 갱신")
-                .visionCraftAndroidText(16).foregroundStyle(ink.opacity(0.8))
+                .visionCraftAndroidText(16).foregroundStyle(updatedTimeColor ?? ink.opacity(0.8))
         }
     }
     private var refreshButton: some View {

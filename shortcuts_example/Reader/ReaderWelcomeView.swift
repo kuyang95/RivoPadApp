@@ -7,12 +7,12 @@ struct ReaderWelcomeView: View {
     var onContinue: () -> Void
     var onChoose: () -> Void
 
-    private let text = VisionCraftUI.fixedColor(0xF4F5EF)
-    private let secondary = VisionCraftUI.fixedColor(0xD4DFD8)
-    private let accent = VisionCraftUI.fixedColor(0xCCE7D3)
-    private let ink = VisionCraftUI.fixedColor(0x14271E)
+    private let text = HomeColorRole.foreground.media(0xF4F5EF)
+    private let secondary = HomeColorRole.hint.media(0xD4DFD8)
+    private let accent = HomeColorRole.foreground.media(0xCCE7D3)
+    private let ink = HomeColorRole.background.media(0x14271E)
     private let glass = LinearGradient(
-        colors: [.white.opacity(0.12), .white.opacity(0.045)],
+        colors: [HomeColorRole.gradientStart.media(0xFFFFFF, opacity: 0.12), HomeColorRole.background.media(0xFFFFFF, opacity: 0.045)],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
 
@@ -71,7 +71,7 @@ struct ReaderWelcomeView: View {
             .padding(.vertical, showFormat ? 24 : 17)
             .frame(maxWidth: .infinity, minHeight: showFormat ? 108 : 72, alignment: .leading)
             .background(glass, in: shape)
-            .overlay(shape.strokeBorder(.white.opacity(0.24)))
+            .overlay(shape.strokeBorder(HomeColorRole.foreground.media(0xFFFFFF, opacity: 0.24)))
             .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -103,7 +103,7 @@ struct ReaderWelcomeView: View {
             .padding(27)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(glass, in: shape)
-            .overlay(shape.strokeBorder(.white.opacity(0.24)))
+            .overlay(shape.strokeBorder(HomeColorRole.foreground.media(0xFFFFFF, opacity: 0.24)))
             .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -124,11 +124,11 @@ struct ReaderWelcomeView: View {
     private func bookCover(_ title: String, compact: Bool) -> some View {
         Text(verbatim: title)
             .visionCraftAndroidText(18, weight: .semibold)
-            .foregroundStyle(VisionCraftUI.fixedColor(0x344B3A))
+            .foregroundStyle(HomeColorRole.background.media(0x344B3A))
             .lineLimit(4)
             .padding(compact ? 12 : 16)
             .frame(width: compact ? 84 : 112, height: compact ? 128 : 159, alignment: .topLeading)
-            .background(VisionCraftUI.fixedColor(0xE4E0CA), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .background(HomeColorRole.foreground.media(0xE4E0CA), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .accessibilityHidden(true)
     }
 

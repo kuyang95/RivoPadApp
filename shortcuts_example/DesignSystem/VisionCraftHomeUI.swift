@@ -77,6 +77,7 @@ struct VisionCraftHomeCategory: Identifiable {
     var description: String? = nil
     var customImage: UIImage? = nil
     var showsArtwork = true
+    var isSubmenuItem = false
     var posterAccentIndex: Int? = nil
     let items: [VisionCraftActionItem]
 }
@@ -204,7 +205,8 @@ struct VisionCraftHomeCategoryGrid: View {
                 } else {
                     let content = VisionCraftHomeCategoryTileContent(title: category.title, artName: category.artName,
                         systemImage: category.systemImage, customImage: category.customImage,
-                        minimumTitleSize: minimumTitleSize, showsArtwork: category.showsArtwork)
+                        minimumTitleSize: minimumTitleSize, showsArtwork: category.showsArtwork,
+                        iconScale: homeColorIndex >= 0 && category.isSubmenuItem ? 1.1 : 1)
                     Group {
                         if layout == .home {
                             content.aspectRatio(4.0 / 5.0, contentMode: .fit)
@@ -331,22 +333,25 @@ private struct VisionCraftLauncherPosterTile: View {
     }
 }
 
-/// Uses the same source artwork at every palette setting.
+/// Apply the palette to the original artwork, including the NoOutline variant.
 struct VisionCraftActionArtwork: View {
     @Environment(\.homeColorIndex) private var homeColorIndex
+    @Environment(\.displayScale) private var displayScale
     let name: String
     var applyTone = true
 
     var body: some View {
-        let artwork = Image(decorative: name).resizable().scaledToFit()
+        let artwork = Image(decorative: name).resizable()
         if homeColorIndex >= 0 {
-            artwork.layerEffect(
-                ShaderLibrary.homeArtworkInk(.boundingRect, .color(VisionCraftHomeUI.text)),
-                maxSampleOffset: CGSize(width: 6, height: 6)
-            )
+            let pixel = 1 / displayScale
+            artwork.interpolation(.high).scaledToFit()
+                .layerEffect(
+                    ShaderLibrary.homeArtworkInk(.boundingRect, .color(VisionCraftHomeUI.text), .float(Float(pixel))),
+                    maxSampleOffset: CGSize(width: 10 * pixel, height: 10 * pixel)
+                )
         } else {
             let appliesTone = applyTone && name.hasPrefix("HomeAction") && !name.hasSuffix("NoOutline")
-            artwork
+            artwork.scaledToFit()
                 .saturation(appliesTone ? 0.70 : 1)
                 .colorMultiply(appliesTone ? VisionCraftUI.fixedColor(0xF8F5EC) : .white)
         }
@@ -372,12 +377,14 @@ struct VisionCraftHomeCategoryTileContent: View {
     var customImage: UIImage? = nil
     var minimumTitleSize: CGFloat = 0
     var showsArtwork = true
+    var iconScale: CGFloat = 1
 
     var body: some View {
         GeometryReader { geometry in
             VStack(spacing: 10) {
                 GeometryReader { artGeometry in
                     let side = max(0, min(artGeometry.size.width - 48, artGeometry.size.height - 8))
+                    let iconSide = side * iconScale
                     ZStack {
                         if showsArtwork {
                             VisionCraftArtworkPlate(side: side)
@@ -386,10 +393,10 @@ struct VisionCraftHomeCategoryTileContent: View {
                                     .frame(width: side * 0.7, height: side * 0.7)
                             } else if let artName = artName {
                                 VisionCraftActionArtwork(name: artName)
-                                    .frame(width: side * 0.7, height: side * 0.7)
+                                    .frame(width: iconSide * 0.7, height: iconSide * 0.7)
                             } else if let systemImage = systemImage {
                                 Image(systemName: systemImage)
-                                    .font(.system(size: side * 0.5, weight: .medium))
+                                    .font(.system(size: iconSide * 0.5, weight: .medium))
                                     .foregroundStyle(VisionCraftHomeUI.tileArtIcon)
                             }
                         }

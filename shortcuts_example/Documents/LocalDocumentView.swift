@@ -610,13 +610,8 @@ struct LocalDocumentView: View {
     private var documentContent: some View {
         VStack(spacing: 0) {
             if viewModel.pdfDocument != nil {
-                Picker("문서 보기", selection: $displayMode) {
-                    ForEach(DisplayMode.allCases) { mode in
-                        Text(mode.displayName)
-                            .tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
+                DocumentModePicker(label: "문서 보기", selection: $displayMode,
+                                   modes: DisplayMode.allCases, title: { $0.displayName })
                 .padding(16)
                 .background(VisionCraftUI.surface)
                 .accessibilityHint(
@@ -888,13 +883,10 @@ struct LocalDocumentView: View {
                             for: line
                         )
                     ) { piece in
+                        let invert = piece.isHighlighted && LocalDocumentColorTheme.homeTheme(id: homeColorID) != nil
                         Text(piece.text)
-                            .background(
-                                piece.isHighlighted
-                                    ? documentForeground
-                                    .opacity(0.28)
-                                    : Color.clear
-                            )
+                            .foregroundStyle(invert ? documentBackground : documentForeground)
+                            .background(piece.isHighlighted ? documentForeground.opacity(invert ? 1 : 0.28) : Color.clear)
                             .id(piece.id)
                     }
                 }
@@ -1149,7 +1141,7 @@ struct LocalDocumentView: View {
                         )
                 )
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DocumentSecondary())
             }
 
             HStack(spacing: 12) {
@@ -1357,7 +1349,7 @@ struct LocalDocumentView: View {
 
     private var settingsSheet: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 Section("글자") {
                     Stepper(
                         "글자 크기 \(appearance.fontLevel)",
@@ -1533,8 +1525,12 @@ struct LocalDocumentView: View {
                     with: range
                 )
             )
-        highlighted.backgroundColor =
-            documentForeground.opacity(0.28)
+        if LocalDocumentColorTheme.homeTheme(id: homeColorID) != nil {
+            highlighted.backgroundColor = documentForeground
+            highlighted.foregroundColor = documentBackground
+        } else {
+            highlighted.backgroundColor = documentForeground.opacity(0.28)
+        }
         result += highlighted
         result += AttributedString(
             sourceText.substring(
@@ -1919,7 +1915,7 @@ struct LocalDocumentView: View {
             Button("AI 질문") {
                 askQuestion()
             }
-            .buttonStyle(.borderedProminent)
+            .documentPrimaryButton()
             .buttonBorderShape(.roundedRectangle(radius: 14))
             .tint(VisionCraftUI.primary)
             .frame(minHeight: 52)
@@ -2132,6 +2128,7 @@ private struct PDFDocumentRepresentable: UIViewRepresentable {
 
     func makeUIView(context: Context) -> ZoomablePDFView {
         let view = ZoomablePDFView()
+        view.backgroundColor = DocumentPalette.color(view.backgroundColor ?? .systemGray5, background: true)
         view.autoScales = true
         view.displayMode = .singlePageContinuous
         view.displayDirection = .vertical

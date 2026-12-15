@@ -29,7 +29,7 @@ struct ExcelDrawingInspector: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 if anchor != nil {
                     if image != nil {
                         Section("이미지 설정") {

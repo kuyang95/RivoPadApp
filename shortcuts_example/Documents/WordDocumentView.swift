@@ -753,7 +753,7 @@ struct WordDocumentView: View {
                     }
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .documentPrimaryButton()
             .disabled(viewModel.isSaving)
         }
         .padding(14)
@@ -761,12 +761,8 @@ struct WordDocumentView: View {
     }
 
     private var viewModePicker: some View {
-        Picker("보기 방식", selection: $viewMode) {
-            ForEach(WordDocumentViewMode.allCases) { mode in
-                Text(mode.title).tag(mode)
-            }
-        }
-        .pickerStyle(.segmented)
+        DocumentModePicker(label: "보기 방식", selection: $viewMode,
+                           modes: WordDocumentViewMode.allCases, title: { $0.title })
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(VisionCraftUI.surface)
@@ -854,7 +850,7 @@ struct WordDocumentView: View {
             .padding(12)
             .background(
                 viewModel.selectedBlockID == block.id
-                    ? VisionCraftUI.primary.opacity(0.13)
+                    ? Color.documentSelection
                     : VisionCraftUI.surface,
                 in: RoundedRectangle(cornerRadius: 14)
             )
@@ -924,7 +920,7 @@ struct WordDocumentView: View {
                 .pickerStyle(.menu)
                 .disabled(!viewModel.canEditSelectedBlock)
             }
-            TextEditor(text: $viewModel.editorText)
+            TextEditor(text: $viewModel.editorText).documentEditorSurface()
                 .font(.body)
                 .frame(minHeight: 90, maxHeight: 170)
                 .padding(8)
@@ -947,7 +943,7 @@ struct WordDocumentView: View {
                 Button("문단 적용") {
                     viewModel.commitEditorChange()
                 }
-                .buttonStyle(.borderedProminent)
+                .documentPrimaryButton()
                 .disabled(!viewModel.canEditSelectedBlock)
             }
         }

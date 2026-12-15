@@ -37,7 +37,7 @@ struct HWPTableSizingSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 Section {
                     LabeledContent("선택한 행", value: range(selection.row, selection.rowSpan))
                     LabeledContent("선택한 열", value: range(selection.column, selection.columnSpan))
@@ -89,11 +89,11 @@ struct HWPTableSizingSheet: View {
                 Button {
                     text.wrappedValue = ""; focusedDimension = id
                 } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(DocumentSecondary())
                         .frame(width: 48, height: 48)
                 }.buttonStyle(.borderless).accessibilityLabel("입력 지우기")
                     .accessibilityIdentifier("hwp-table-size-\(id)-clear")
-                Text("mm").foregroundStyle(.secondary)
+                Text("mm").foregroundStyle(DocumentSecondary())
                 Stepper("크기 조절") {
                     adjust(text, by: 1, current: current, maximum: maximum)
                 } onDecrement: {
@@ -101,7 +101,7 @@ struct HWPTableSizingSheet: View {
                 }.labelsHidden().fixedSize().accessibilityIdentifier("hwp-table-size-\(id)-stepper")
             }
             Text(String(format: AppLocalization.string("1.0~%@ mm"), Self.mm((maximum / HWPTableSizing.pointsPerMM * 10).rounded(.down) / 10 * HWPTableSizing.pointsPerMM)))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(DocumentSecondary())
         }.padding(.vertical, 4)
     }
     private func adjust(_ text: Binding<String>, by delta: Double, current: Double, maximum: Double) {

@@ -58,13 +58,13 @@ struct HWPDocumentNavigationControls: View {
         .disabled(navigation.pages.isEmpty)
         .sheet(isPresented: $showsPageJump) {
             NavigationStack {
-                Form {
+                DocumentForm {
                     TextField("쪽 번호", text: $pageText)
                         .keyboardType(.numberPad)
                         .onSubmit(jump)
                         .accessibilityIdentifier("hwp-page-number")
                     Text(AppLocalization.format("1~%lld쪽 사이의 번호를 입력하세요.", navigation.pages.count))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DocumentSecondary())
                 }
                 .navigationTitle("쪽 이동")
                 .navigationBarTitleDisplayMode(.inline)
@@ -108,7 +108,7 @@ struct HWPDocumentFindButton: View {
         .accessibilityIdentifier("hwp-search-toggle")
         .accessibilityAddTraits(navigation.showsSearch ? .isSelected : [])
         .frame(width: 48, height: 48)
-        .background(navigation.showsSearch ? Color.accentColor.opacity(0.12) : .clear,
+        .background(navigation.showsSearch ? Color.documentAccent.opacity(0.12) : .clear,
             in: RoundedRectangle(cornerRadius: 10))
     }
 }
@@ -125,7 +125,7 @@ struct HWPDocumentSearchBar: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
                 TextField("찾을 내용", text: $navigation.query)
-                    .textFieldStyle(.roundedBorder)
+                    .documentTextField()
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.search)
@@ -136,7 +136,7 @@ struct HWPDocumentSearchBar: View {
                     Toggle("대소문자 구분", isOn: $navigation.matchCase)
                 } label: {
                     Image(systemName: "textformat.abc")
-                        .foregroundStyle(navigation.matchCase ? Color.accentColor : .primary)
+                        .foregroundStyle(navigation.matchCase ? Color.documentAccent : .documentLabel)
                 }
                 .accessibilityLabel("검색 옵션")
                 .accessibilityIdentifier("hwp-search-options")
@@ -179,11 +179,11 @@ struct HWPDocumentSearchBar: View {
                 }
                 Spacer(minLength: 0)
             }
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.caption).foregroundStyle(DocumentSecondary())
             if allowsReplacement, navigation.showsReplacement {
                 HStack(spacing: 8) {
                     TextField("바꿀 내용", text: $navigation.replacement)
-                        .textFieldStyle(.roundedBorder)
+                        .documentTextField()
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .focused($focusedField, equals: .replacement)
@@ -200,15 +200,15 @@ struct HWPDocumentSearchBar: View {
                 .font(.subheadline)
             }
             if navigation.exceedsSearchLimit {
-                Text(HWPFindReplaceError.tooManyMatches.localizedDescription).font(.caption).foregroundStyle(.secondary)
+                Text(HWPFindReplaceError.tooManyMatches.localizedDescription).font(.caption).foregroundStyle(DocumentSecondary())
             } else if let message = navigation.replacementMessage {
-                Text(message).font(.caption).foregroundStyle(.secondary)
+                Text(message).font(.caption).foregroundStyle(DocumentSecondary())
                     .accessibilityIdentifier("hwp-replace-message")
             } else if let result = navigation.selectedResult {
                 Text(result.snippet).font(.caption).lineLimit(2)
                     .accessibilityIdentifier("hwp-search-snippet")
                 if navigation.showsReplacement, !result.match.isReplaceable {
-                    Text("이 검색 결과는 편집할 수 없습니다.").font(.caption).foregroundStyle(.secondary)
+                    Text("이 검색 결과는 편집할 수 없습니다.").font(.caption).foregroundStyle(DocumentSecondary())
                 }
             }
         }

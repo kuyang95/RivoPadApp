@@ -63,11 +63,13 @@ struct VisionCraftStatusBanner: View {
 
 /// Compact remote status shown at the trailing edge of the home title row.
 struct VisionCraftHomeRemoteStatusIcon: View {
+    @Environment(\.homeColorIndex) private var homeColorIndex
     let eyebrow: String
     let title: String
     let subtitle: String
     let systemImage: String
     let accent: Color
+    let connecting: Bool
     var isBusy = false
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -84,11 +86,16 @@ struct VisionCraftHomeRemoteStatusIcon: View {
                         isActive: isBusy && !reduceMotion
                     )
 
-                Circle()
-                    .fill(accent)
-                    .frame(width: 8, height: 8)
-                    .padding(7)
-                    .accessibilityHidden(true)
+                Group {
+                    if homeColorIndex >= 0 && connecting {
+                        Circle().strokeBorder(accent, lineWidth: 1.5)
+                    } else {
+                        Circle().fill(accent)
+                    }
+                }
+                .frame(width: 8, height: 8)
+                .padding(7)
+                .accessibilityHidden(true)
             }
             .contentShape(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)

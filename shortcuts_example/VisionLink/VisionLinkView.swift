@@ -16,18 +16,21 @@ private enum VisionLinkStyle {
     static let orbPulseSize: CGFloat = 88
     /// `VcLinkNode`: 58dp 원, 강조색 20% / 성공색 16% + 1dp 테두리.
     static let nodeSize: CGFloat = 58
-    /// `VcLinkChip`: 반투명 면 #E6FAFAFA, 1dp 50% 테두리, 44dp, 모서리 22.
+    static let connectionLine = [
+        HomeColorRole.decoration.color(light: 0xC0521B, dark: 0xFFA05C),
+        HomeColorRole.decoration.color(light: 0x28765A, dark: 0x99D8BA),
+    ]
+    /// 기본 조합의 반투명 HUD만 유지하고, 프리셋에서는 영상 위에도 불투명한 면을 쓴다.
     static let hudChipFill =
-        VisionCraftUI.fixedColor(0xFAFAFA).opacity(0.9)
+        HomeColorRole.background.media(0xFAFAFA, opacity: 0.9)
     /// `VcLinkHudCard`: 모서리 16, 반투명 면 #F2FAFAFA, 1dp 테두리, 그림자 16.
     static let hudCardFill =
-        VisionCraftUI.fixedColor(0xFAFAFA).opacity(0.95)
+        HomeColorRole.background.media(0xFAFAFA, opacity: 0.95)
     static let hudOutline =
-        VisionCraftUI.fixedColor(0x536176).opacity(0.5)
-    /// HUD 면은 항상 밝은 색이라 글자는 고정 잉크색을 쓴다.
-    static let hudText = VisionCraftUI.fixedColor(0x283546)
+        HomeColorRole.foreground.media(0x536176, opacity: 0.5)
+    static let hudText = HomeColorRole.foreground.media(0x283546)
     static let hudSecondaryText =
-        VisionCraftUI.fixedColor(0x536176)
+        HomeColorRole.hint.media(0x536176)
     /// Android `TRANSFER_COMPLETE_DISPLAY_MS` / `TRANSFER_ERROR_DISPLAY_MS`.
     static let completeDismissSeconds: TimeInterval = 4
     static let noticeDismissSeconds: TimeInterval = 5
@@ -59,6 +62,8 @@ struct VisionLinkView: View {
         AppRouter
     @EnvironmentObject private var manager:
         VisionLinkManager
+    @Environment(\.homeColorIndex) private var homeColorIndex
+    private var hasPreset: Bool { homeColorIndex >= 0 }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion)
     private var reduceMotion
@@ -122,10 +127,10 @@ struct VisionLinkView: View {
                     }
                     .onEnded { _ in pinchZoomStart = nil })
                 if manager.isVideoQualityBlocked {
-                    Color.black.ignoresSafeArea().allowsHitTesting(false)
+                    HomeColorRole.background.media(0x000000).ignoresSafeArea().allowsHitTesting(false)
                     Text(AppLocalization.string("영상 품질이 충분하지 않아 표시를 잠시 멈췄습니다.\n연결 상태가 좋아지면 자동으로 다시 표시합니다."))
                         .visionCraftAndroidText(20, relativeTo: .body)
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(HomeColorRole.foreground.media(0xFFFFFF))
                         .multilineTextAlignment(.center)
                         .padding(32)
                         .accessibilityIdentifier("visionlink.videoQualityBlocked")
@@ -468,7 +473,7 @@ struct VisionLinkView: View {
     private var waitingOrb: some View {
         ZStack {
             Circle()
-                .fill(VisionLinkStyle.orbFill(colorScheme))
+                .fill(hasPreset ? VisionCraftHomeUI.raisedTop : VisionLinkStyle.orbFill(colorScheme))
                 .overlay {
                     Circle().strokeBorder(
                         VisionLinkStyle.orbOutline,
@@ -488,7 +493,7 @@ struct VisionLinkView: View {
                 .opacity(isOrbPulsing ? 0 : 0.85)
 
             Circle()
-                .fill(VisionLinkStyle.orbFill(colorScheme))
+                .fill(hasPreset ? VisionCraftHomeUI.raisedTop : VisionLinkStyle.orbFill(colorScheme))
                 .overlay {
                     Circle().strokeBorder(
                         VisionLinkStyle.orbOutline,
@@ -597,10 +602,7 @@ struct VisionLinkView: View {
             Rectangle()
                 .fill(
                     LinearGradient(
-                        colors: [
-                            VisionCraftUI.accent,
-                            VisionCraftUI.linkSuccess,
-                        ],
+                        colors: VisionLinkStyle.connectionLine,
                         startPoint: .leading,
                         endPoint: .trailing
                     )
@@ -671,7 +673,7 @@ struct VisionLinkView: View {
                 height: VisionLinkStyle.nodeSize
             )
             .background(
-                color.opacity(fillOpacity),
+                hasPreset ? VisionCraftHomeUI.raisedTop : color.opacity(fillOpacity),
                 in: Circle()
             )
             .overlay {
@@ -1040,6 +1042,7 @@ struct VisionLinkView: View {
                             }
                         }
                         .frame(minHeight: 64)
+                        .foregroundColor(hasPreset ? VisionCraftUI.primaryText : nil)
                     }
                     .disabled(
                         !manager.hasStoredPair
@@ -1056,10 +1059,15 @@ struct VisionLinkView: View {
                             .foregroundStyle(VisionCraftUI.error)
                     }
                 }
+                .listRowBackground(hasPreset ? VisionCraftUI.surface : nil)
+                .listRowSeparatorTint(hasPreset ? VisionCraftUI.outline : nil)
 
                 controlsSection
+                    .listRowBackground(hasPreset ? VisionCraftUI.surface : nil)
+                    .listRowSeparatorTint(hasPreset ? VisionCraftUI.outline : nil)
             }
             .visionCraftListScreen()
+            .toolbarColorScheme(DocumentPalette.scheme(homeColorIndex), for: .navigationBar)
             .navigationTitle("설정")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1072,11 +1080,12 @@ struct VisionLinkView: View {
                 }
             }
         }
+        .environment(\.colorScheme, DocumentPalette.scheme(homeColorIndex) ?? colorScheme)
     }
 
     @ViewBuilder
     private var controlsSection: some View {
-        Section("연결 관리") {
+        Section {
             switch manager.state {
             case .inactive,
                  .disconnected,
@@ -1124,6 +1133,9 @@ struct VisionLinkView: View {
                 }
                 .frame(minHeight: 48)
             }
+        } header: {
+            Text("연결 관리")
+                .foregroundColor(hasPreset ? VisionCraftUI.secondaryText : nil)
         }
     }
 

@@ -244,7 +244,8 @@ struct HomeView: View {
             category.items.map { item in
                 VisionCraftHomeCategory(
                     id: item.id, title: item.title, tone: category.tone,
-                    artName: categoryActionArtName(for: item.id), systemImage: item.icon, items: [item]
+                    artName: categoryActionArtName(for: item.id), systemImage: item.icon,
+                    isSubmenuItem: true, items: [item]
                 )
             }
         } ?? nativeCategories
@@ -634,6 +635,7 @@ struct HomeView: View {
                 subtitle: rivoHomeStatusDetail,
                 systemImage: rivoStatusSystemImage,
                 accent: rivoStatusColor,
+                connecting: rivoStatusTone == .connecting,
                 action: {
                     appRouter.route = .rivoRemote
                 }

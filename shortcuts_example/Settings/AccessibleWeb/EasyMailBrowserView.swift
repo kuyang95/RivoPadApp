@@ -164,7 +164,7 @@ struct EasyMailBrowserView: View {
         VStack(alignment: .leading, spacing: 0) {
             if !browser.mailChoosingProvider {
                 Image(systemName: "envelope")
-                    .font(.system(size: 40, weight: .regular)).foregroundStyle(theme.text.opacity(0.8))
+                    .font(.system(size: 40, weight: .regular)).foregroundStyle(theme.text.opacity(theme.homeSwatch == nil ? 0.8 : 1))
                     .accessibilityHidden(true).padding(.bottom, 26)
             }
             Text(browser.mailChoosingProvider ? LocalizedStringKey("메일 서비스를\n선택해 주세요") : LocalizedStringKey("이메일 주소를\n입력해 주세요"))
@@ -188,7 +188,7 @@ struct EasyMailBrowserView: View {
     private var providerSelection: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: trimmed).visionCraftAndroidText(18)
-                .foregroundStyle(theme.text.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(HomeColorRole.hint.media(0xF8F5EC, opacity: 0.8)).fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, 26)
             ForEach(EasyMailProvider.all) { provider in
                 providerRow(Text(verbatim: provider.name)) { open(provider) }
@@ -205,28 +205,28 @@ struct EasyMailBrowserView: View {
 
     private func entryField(_ label: LocalizedStringKey, placeholder: String, text: Binding<String>, email: Bool,
                             submit: @escaping () -> Void) -> some View {
-        TextField(text: text, prompt: Text(verbatim: placeholder).foregroundStyle(theme.text.opacity(0.65))) { Text(label) }
+        TextField(text: text, prompt: Text(verbatim: placeholder).foregroundStyle(HomeColorRole.hint.media(0xF8F5EC, opacity: 0.65))) { Text(label) }
             .visionCraftAndroidText(22)
             .textContentType(email ? .emailAddress : .URL).keyboardType(email ? .emailAddress : .URL)
             .textInputAutocapitalization(.never).autocorrectionDisabled()
             .focused($editing).submitLabel(.go).onSubmit(submit)
             .padding(.horizontal, 20).padding(.vertical, 19).frame(minHeight: 76)
-            .background(.white.opacity(editing ? 0.08 : 0.06), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(HomeColorRole.gradientStart.media(0xFFFFFF, opacity: editing ? 0.08 : 0.06), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(message != nil ? Color(red: 1, green: 180/255, blue: 171/255) : editing ? theme.accent : theme.text.opacity(0.5), lineWidth: editing ? 2 : 1))
+                .strokeBorder(message != nil ? HomeColorRole.foreground.media(0xFFB4AB) : editing ? theme.accent : HomeColorRole.hint.media(0xF8F5EC, opacity: 0.5), lineWidth: editing ? 2 : 1))
             .accessibilityLabel(Text(label))
     }
 
     @ViewBuilder private var entryError: some View {
         if let message {
             Text(message).visionCraftAndroidText(17)
-                .foregroundStyle(Color(red: 1, green: 180/255, blue: 171/255))
+                .foregroundStyle(HomeColorRole.foreground.media(0xFFB4AB))
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 12)
         }
     }
 
     private func continueButton(
-        _ title: LocalizedStringKey, fill: Color, ink: Color = VisionCraftUI.fixedColor(0x101010),
+        _ title: LocalizedStringKey, fill: Color, ink: Color = HomeColorRole.background.media(0x101010),
         border: Color = .clear, action: @escaping () -> Void
     ) -> some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -251,7 +251,7 @@ struct EasyMailBrowserView: View {
                 HStack(spacing: 16) {
                     title.visionCraftAndroidText(21)
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 20)).foregroundStyle(theme.text.opacity(0.7)).accessibilityHidden(true)
+                    Image(systemName: "chevron.right").font(.system(size: 20)).foregroundStyle(theme.text.opacity(theme.homeSwatch == nil ? 0.7 : 1)).accessibilityHidden(true)
                 }
                 .padding(.vertical, 18)
                 .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)

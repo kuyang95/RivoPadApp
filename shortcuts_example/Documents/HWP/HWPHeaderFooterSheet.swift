@@ -31,7 +31,7 @@ struct HWPHeaderFooterSheet: View {
     }
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 if selection.layouts.count > 1 {
                     Section {
                         Picker("적용 범위", selection: $allSections) {
@@ -46,7 +46,7 @@ struct HWPHeaderFooterSheet: View {
                 }
                 Section {
                     ForEach(texts.indices, id: \.self) { index in
-                        TextEditor(text: $texts[index]).frame(minHeight: 80, maxHeight: 150)
+                        TextEditor(text: $texts[index]).documentEditorSurface().frame(minHeight: 80, maxHeight: 150)
                             .focused($focused, equals: index).accessibilityLabel(AppLocalization.string("내용"))
                             .accessibilityIdentifier("hwp-region-text-\(index)")
                     }

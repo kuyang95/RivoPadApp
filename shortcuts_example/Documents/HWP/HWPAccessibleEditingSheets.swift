@@ -67,7 +67,7 @@ struct HWPCustomColorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 Section {
                     HStack(spacing: 12) {
                         RoundedRectangle(cornerRadius: 8)
@@ -160,7 +160,7 @@ private struct HWPColorMenuRow<Choice: Hashable>: View {
             HStack {
                 Text(AppLocalization.string(title)).foregroundStyle(VisionCraftUI.primaryText)
                 Spacer()
-                Text(valueName).foregroundStyle(.secondary)
+                Text(valueName).foregroundStyle(DocumentSecondary())
                 if let rgb = value(selection) {
                     Circle().fill(HWPColorCode.color(rgb))
                         .overlay { Circle().stroke(Color.secondary.opacity(0.4)) }
@@ -308,14 +308,14 @@ struct HWPCharacterFormattingSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 Section {
                     Button { showsFonts = true } label: {
                         HStack {
                             Text("글꼴").foregroundStyle(VisionCraftUI.primaryText)
                             Spacer()
-                            Text(font ?? run.fontName ?? AppLocalization.string("유지")).foregroundStyle(.secondary)
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                            Text(font ?? run.fontName ?? AppLocalization.string("유지")).foregroundStyle(DocumentSecondary())
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(DocumentSecondary())
                         }
                         .frame(minHeight: 44)
                     }
@@ -329,12 +329,12 @@ struct HWPCharacterFormattingSheet: View {
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: 90)
-                            .foregroundStyle(sizeValid ? VisionCraftUI.primaryText : Color.red)
+                            .foregroundStyle(sizeValid ? VisionCraftUI.primaryText : Color.documentWarning)
                             .accessibilityLabel("글자 크기")
                             .accessibilityValue(sizeText.isEmpty
                                 ? AppLocalization.format("유지, %@ pt", String(format: "%g", currentSize)) : sizeText + " pt")
                             .accessibilityIdentifier("hwp-character-size")
-                        Text("pt").foregroundStyle(.secondary)
+                        Text("pt").foregroundStyle(DocumentSecondary())
                         Stepper("글자 크기") { stepSize(1) } onDecrement: { stepSize(-1) }
                             .labelsHidden()
                             .fixedSize()
@@ -507,7 +507,7 @@ struct HWPAccessibleParagraphEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            DocumentForm {
                 if let message {
                     Section {
                         Label(message, systemImage: "exclamationmark.circle")
@@ -520,7 +520,7 @@ struct HWPAccessibleParagraphEditor: View {
                     }
                 }
                 Section {
-                    TextEditor(text: $text, selection: $selection)
+                    TextEditor(text: $text, selection: $selection).documentEditorSurface()
                         .focused($focused)
                         .disabled(isBusy)
                         .frame(minHeight: 120, maxHeight: 320)
@@ -593,7 +593,7 @@ struct HWPAccessibleParagraphEditor: View {
                     .foregroundStyle(enabled ? VisionCraftUI.primaryText : VisionCraftUI.secondaryText)
                 Spacer()
                 if navigates {
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(DocumentSecondary())
                         .accessibilityHidden(true)
                 }
             }
@@ -784,7 +784,7 @@ struct HWPAccessibleTableEditSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            DocumentList {
                 Section {
                     ForEach(Self.cells(of: row), id: \.anchor.id) { item in
                         NavigationLink(value: item.anchor.id) {
@@ -836,7 +836,7 @@ private struct HWPAccessibleTableCellActions: View {
     private var canFormat: Bool { HWPCellFormatting.supports(anchor) }
 
     var body: some View {
-        List {
+        DocumentList {
             if canFormat || sizing != nil {
                 Section {
                     if canFormat {

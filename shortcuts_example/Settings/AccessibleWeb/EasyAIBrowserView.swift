@@ -65,7 +65,11 @@ struct EasyAIBrowserView: View {
 
     var body: some View {
         ZStack {
-            RatioWidgetWallpaper(dark: browser.showsAIHome || browser.palette == .dark)
+            if let swatch = AccessibleWebTheme.colors.homeSwatch {
+                swatch.background.ignoresSafeArea()
+            } else {
+                RatioWidgetWallpaper(dark: browser.showsAIHome || browser.palette == .dark)
+            }
             if browser.showsAIHome {
                 EasyAIHomeView(onSelect: browser.openAIPlatform)
                     .toolbar {
@@ -158,9 +162,9 @@ private struct NativeAIChat: View {
                         .resizable().scaledToFit().frame(width: 88, height: 88)
                         .accessibilityLabel(Text(verbatim: platform.title))
                     Button { select(.init(id: "login", label: tr("로그인"))) } label: {
-                        Text(verbatim: tr("로그인")).font(.title2.bold()).foregroundStyle(Color(red: 0.08, green: 0.15, blue: 0.12))
+                        Text(verbatim: tr("로그인")).font(.title2.bold()).foregroundStyle(theme.homeSwatch?.background ?? Color(red: 0.08, green: 0.15, blue: 0.12))
                             .frame(maxWidth: 420, minHeight: 64)
-                            .background(Color(red: 0.8, green: 0.91, blue: 0.83), in: RoundedRectangle(cornerRadius: 16))
+                            .background(theme.homeSwatch?.foreground ?? Color(red: 0.8, green: 0.91, blue: 0.83), in: RoundedRectangle(cornerRadius: 16))
                     }.buttonStyle(.plain)
                 }
                 .foregroundStyle(theme.text)
@@ -340,11 +344,16 @@ private struct NativeAIChat: View {
                                     .padding(12)
                                     .background(item.user ? theme.surface.opacity(0.85) : Color.clear,
                                                 in: RoundedRectangle(cornerRadius: 16))
+                                    .overlay {
+                                        if item.user, theme.homeSwatch != nil {
+                                            RoundedRectangle(cornerRadius: 16).strokeBorder(theme.outline)
+                                        }
+                                    }
                                     .frame(maxWidth: .infinity, alignment: item.user ? .trailing : .leading)
                                     .id(item.id)
                                 ForEach(item.links) { link in
                                     if let url = URL(string: link.id), ["https","http"].contains(url.scheme) {
-                                        Link(link.label, destination: url).padding(.horizontal)
+                                        Link(link.label, destination: url).tint(theme.homeSwatch?.foreground).padding(.horizontal)
                                     }
                                 }
                             }
@@ -370,7 +379,7 @@ private struct NativeAIChat: View {
                    let reply = state.messages.last, !reply.user, reviewReply.matches(reply.text) {
                     Button(tr("수정안 검토")) { reviewReply.open(reply.text) }
                 }
-                TextField(platform.inputPrompt, text: $draft, prompt: Text(verbatim: platform.inputPrompt).foregroundColor(theme.text.opacity(0.75)),
+                TextField(platform.inputPrompt, text: $draft, prompt: Text(verbatim: platform.inputPrompt).foregroundColor(theme.homeSwatch == nil ? theme.text.opacity(0.75) : VisionCraftUI.inputPlaceholder),
                           axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...5).visionCraftAndroidText(24).focused($editing)
@@ -433,8 +442,8 @@ private struct NativeAIChat: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .frame(minHeight: 48)
-            .foregroundStyle(VisionCraftUI.fixedColor(0x14271E))
-            .background(VisionCraftUI.fixedColor(0xCCE7D3).opacity(enabled ? 1 : 0.55),
+            .foregroundStyle(HomeColorRole.background.media(0x14271E))
+            .background(HomeColorRole.foreground.media(0xCCE7D3).opacity(enabled ? 1 : 0.55),
                         in: RoundedRectangle(cornerRadius: 14))
         }
         .disabled(!enabled)
@@ -705,9 +714,9 @@ struct AIPlatformCard: View {
     var conversationTitle: String? = nil
     let action: () -> Void
 
-    private var text: Color { homeColorIndex >= 0 ? VisionCraftUI.primaryText : VisionCraftUI.fixedColor(0xF4F5EF) }
-    private var accent: Color { homeColorIndex >= 0 ? VisionCraftUI.primaryText : VisionCraftUI.fixedColor(0xCCE7D3) }
-    private var ink: Color { homeColorIndex >= 0 ? VisionCraftUI.background : VisionCraftUI.fixedColor(0x14271E) }
+    private var text: Color { HomeColorRole.foreground.media(0xF4F5EF) }
+    private var accent: Color { HomeColorRole.foreground.media(0xCCE7D3) }
+    private var ink: Color { HomeColorRole.background.media(0x14271E) }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 23, style: .continuous)
@@ -719,7 +728,7 @@ struct AIPlatformCard: View {
                     .resizable()
                     .scaledToFit()
                     .foregroundStyle(brand)
-                    .opacity(0.90)
+                    .opacity(platform == nil && homeColorIndex >= 0 ? 1 : 0.90)
                     .frame(width: 44, height: 44)
                     .frame(width: 48)
                     .accessibilityHidden(true)
@@ -748,8 +757,8 @@ struct AIPlatformCard: View {
             .background {
                 if homeColorIndex < 0 {
                     shape.fill(LinearGradient(stops: [.init(color: brand.opacity(0.24), location: 0),
-                                       .init(color: .white.opacity(0.09), location: 0.32),
-                                       .init(color: .white.opacity(0.045), location: 1)],
+                                       .init(color: HomeColorRole.foreground.media(0xFFFFFF).opacity(0.09), location: 0.32),
+                                       .init(color: HomeColorRole.foreground.media(0xFFFFFF).opacity(0.045), location: 1)],
                                startPoint: .leading, endPoint: .trailing))
                 } else {
                     shape.fill(LinearGradient(colors: [VisionCraftHomeUI.raisedTop, VisionCraftUI.background],
@@ -757,7 +766,7 @@ struct AIPlatformCard: View {
                 }
             }
             .background(conversationTitle == nil ? Color.clear : ink, in: shape)
-            .overlay(shape.strokeBorder(homeColorIndex >= 0 ? text : .white.opacity(0.24)))
+            .overlay(shape.strokeBorder(homeColorIndex >= 0 ? text : HomeColorRole.foreground.media(0xFFFFFF).opacity(0.24)))
             .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -768,7 +777,7 @@ struct AIPlatformCard: View {
         switch platform {
         case .claude: VisionCraftUI.fixedColor(0xD97757)
         case .gemini: VisionCraftUI.fixedColor(0x7AA7FA)
-        case .gpt: VisionCraftUI.fixedColor(0xF4F5EF)
+        case .gpt: HomeColorRole.foreground.media(0xF4F5EF)
         }
     }
 }

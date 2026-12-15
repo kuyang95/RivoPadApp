@@ -133,7 +133,7 @@ enum AccessibleGooglePage {
     return `html[data-rivo-google-simple],html[data-rivo-google-simple] body {width:${width}px!important; max-width:${width}px!important; min-width:0!important;}`;
   }
   function theme() {
-    const p = config.appearanceEnabled ? (palettes[config.palette] || palettes.dark) : palettes.light;
+    const p = config.appearanceEnabled ? (window.__rivoWebTheme?.custom ? window.__rivoWebTheme : palettes[config.palette] || palettes.dark) : palettes.light;
     return `
       html[data-rivo-google-simple][data-rivo-google-simple][data-rivo-google-simple] body {background:${p.bg}!important; color:${p.text}!important;}
       html[data-rivo-google-simple] [data-rivo-google-ai], html[data-rivo-google-simple] [data-rivo-google-ai] *:not(img):not(svg):not(path):not(video):not(canvas) {color:${p.text}!important; -webkit-text-fill-color:${p.text}!important; background:transparent!important; box-shadow:none!important;}

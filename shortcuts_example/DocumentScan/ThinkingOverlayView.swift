@@ -25,7 +25,7 @@ struct ThinkingOverlayView: View {
                     )
                 )
                     .font(.system(size: 30, weight: .semibold))
-                    .foregroundColor(.white)
+                    .foregroundColor(VisionCraftCameraUI.text)
 
                 HStack(spacing: 16) {
                     DotView(index: 0, activeIndex: activeDotIndex)
@@ -37,11 +37,11 @@ struct ThinkingOverlayView: View {
             .padding(.vertical, 36)
             .background(
                 RoundedRectangle(cornerRadius: 24)
-                    .fill(Color.black.opacity(0.85))
+                    .fill(HomeColorRole.background.media(0, opacity: 0.85))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 24)
-                    .stroke(Color.white.opacity(0.1), lineWidth: 1)
+                    .stroke(HomeColorRole.foreground.media(0xFFFFFF, opacity: 0.1), lineWidth: 1)
             )
             .shadow(color: .black.opacity(0.4), radius: 20, y: 10)
         }
@@ -55,7 +55,7 @@ private struct DotView: View {
 
     var body: some View {
         Circle()
-            .fill(Color.white)
+            .fill(VisionCraftCameraUI.text)
             .frame(width: 12, height: 12)
             .scaleEffect(activeIndex == index ? 1.4 : 0.7)
             .opacity(activeIndex == index ? 1 : 0.35)
