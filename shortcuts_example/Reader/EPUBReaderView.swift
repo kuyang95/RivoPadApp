@@ -868,8 +868,8 @@ struct EPUBReaderView: View {
             screenReader = UIAccessibility.isVoiceOverRunning
         }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .background { viewModel.flushProgress() }
             if embedded && phase == .background {
-                viewModel.flushProgress()
                 mediaOverlayPlayer.pause()
                 mediaOverlayPlayer.releaseIdleAudio()
             }
@@ -1607,6 +1607,30 @@ struct EPUBReaderView: View {
         mediaOverlayPlayer.togglePlayback()
     }
 
+    private func pageKey(_ value: String) -> String {
+        let label = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let digits = label.replacingOccurrences(
+            of: #"^(?:page\s*|p\.\s*)?([0-9]+)(?:\s*(?:쪽|페이지|ページ))?$"#,
+            with: "$1", options: .regularExpression
+        )
+        return UInt(digits).map(String.init) ?? label
+    }
+
+    private func bookmarkExcerpt(_ text: String, position: EPUBReaderProgress?, book: EPUBBook) -> String {
+        if let id = position?.audioItemID, let offset = position?.audioOffsetSeconds,
+           let index = book.mediaOverlayItems.firstIndex(where: { $0.id == id }) {
+            let seconds = Int(min(offset, 86_400_000))
+            let time = String(format: "%02d:%02d", seconds / 60, seconds % 60)
+            return "\(index + 1) · \(time) · \(text.prefix(60))"
+        }
+        let source = text as NSString
+        guard let offset = position?.textOffset, offset > 0, offset < source.length else {
+            return String(text.prefix(60))
+        }
+        let start = source.rangeOfComposedCharacterSequence(at: offset).location
+        return String(source.substring(from: start).prefix(60))
+    }
+
     private func bookmarkSection(_ book: EPUBBook) -> some View {
         Section("책갈피") {
             TextField("책갈피 메모 (선택)", text: $bookmarkNote)
@@ -1621,7 +1645,7 @@ struct EPUBReaderView: View {
                 guard segments.indices.contains(segment) else { return }
                 let text = segments[segment].text
                 let note = bookmarkNote.trimmingCharacters(in: .whitespacesAndNewlines)
-                let mark = EPUBBookmark(id: UUID(), label: note.isEmpty ? String(text.prefix(60)) : note,
+                let mark = EPUBBookmark(id: UUID(), label: note.isEmpty ? bookmarkExcerpt(text, position: position, book: book) : note,
                     position: position ?? EPUBReaderProgress(chapterIndex: chapter, segmentIndex: segment))
                 bookmarks.insert(mark, at: 0)
                 EPUBProgressStore.saveBookmarks(bookmarks, for: book.identifier)
@@ -1676,9 +1700,8 @@ struct EPUBReaderView: View {
                         Section("페이지 번호") {
                             TextField("페이지 번호", text: $pageQuery)
                             if !pageQuery.isEmpty {
-                                let pages = book.pageListItems.filter {
-                                    $0.label.localizedCaseInsensitiveCompare(pageQuery.trimmingCharacters(in: .whitespaces)) == .orderedSame
-                                }
+                                let query = pageKey(pageQuery)
+                                let pages = book.pageListItems.filter { pageKey($0.label) == query }
                                 if pages.isEmpty { Text("해당 페이지가 없습니다.") }
                                 ForEach(pages) { item in navigationButton(item, in: book) }
                             }

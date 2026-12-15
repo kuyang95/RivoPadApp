@@ -418,10 +418,13 @@ nonisolated enum AccessiblePublicationParser {
         navigation:
             [PublicationNavigationItem]
     ) -> [String] {
+        // 페이지 전용 SMIL도 출판물이 지정한 순서로 재생한다.
+        let links = regexMatches(pattern: #"<a\s+[^>]*>"#, in: (try? archive.text(at: nccPath)) ?? "")
+            .compactMap { attribute("href", in: $0) }
+            .compactMap { resolveReference($0, relativeTo: nccPath) }
         let fromNavigation = unique(
-            navigation.compactMap { item in
-                guard let href = item.href,
-                      let path = localPath(
+            (links + navigation.compactMap(\.href)).compactMap { href in
+                guard let path = localPath(
                           from: href
                       ),
                       path.lowercased()
@@ -1017,6 +1020,7 @@ private nonisolated final class NCCXMLDelegate:
     private var isInsideTitle = false
     private var heading: Heading?
     private var looseBlocks: [LooseBlock] = []
+    private var pageDepth = 0
     private var lastHeadingLevel = 0
     private var metadata: [String: String] = [:]
     private var navigation:
@@ -1036,6 +1040,12 @@ private nonisolated final class NCCXMLDelegate:
             [String: String] = [:]
     ) {
         let name = elementName.lowercased()
+        if pageDepth > 0 || (name == "span" && (attributeDict["class"] ?? "")
+            .split(whereSeparator: \.isWhitespace)
+            .contains(where: { ["page-normal", "page-front", "page-special"].contains(String($0)) })) {
+            pageDepth += 1
+            return
+        }
         if name == "title" {
             isInsideTitle = true
         }
@@ -1089,6 +1099,7 @@ private nonisolated final class NCCXMLDelegate:
         _ parser: XMLParser,
         foundCharacters string: String
     ) {
+        guard pageDepth == 0 else { return }
         if isInsideTitle {
             title += string
         }
@@ -1107,6 +1118,10 @@ private nonisolated final class NCCXMLDelegate:
         qualifiedName qName: String?
     ) {
         let name = elementName.lowercased()
+        if pageDepth > 0 {
+            pageDepth -= 1
+            return
+        }
         if name == "title" {
             isInsideTitle = false
         }

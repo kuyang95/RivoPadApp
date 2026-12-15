@@ -1438,6 +1438,7 @@ final class EPUBReaderTests: XCTestCase {
             )
 
         XCTAssertEqual(book.format, .daisy202)
+        XCTAssertEqual(book.pageListItems.map(\.label), ["1", "A"])
         XCTAssertEqual(
             book.navigationItems.map(\.label),
             [
@@ -2329,6 +2330,8 @@ private nonisolated enum DaisyFixture {
             <h1 id="n1">
               <a href="smil/part1.smil#nav-1">첫 장</a>
             </h1>
+            <span class="page-normal"><a href="smil/part1.smil#nav-1">1</a></span>
+            <a href="smil/part1.smil#nav-2"><span class="page-special">A</span></a>
             <span id="n2">
               <a href="smil/part1.smil#nav-2">첫 페이지</a>
             </span>
