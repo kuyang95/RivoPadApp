@@ -154,7 +154,7 @@ private struct PageFillingHomeCategoryGridLayout: Layout {
     }
 }
 
-/// Android `VcTile`(`VcHomeCategoryGrid`): 세로 2열, 가로 4열, 16pt 간격, 4:5 비율.
+/// 기본 홈은 4:5, 런처 첫 화면과 기능 목록은 가용 높이에 맞춘다.
 /// 테두리 없이 큰 그림자와 위아래 밝기 기울기로 띄운다(`raised`).
 struct VisionCraftHomeCategoryGrid: View {
     @Environment(\.homeColorIndex) private var homeColorIndex
@@ -162,15 +162,33 @@ struct VisionCraftHomeCategoryGrid: View {
     let columns: Int
     var minimumTitleSize: CGFloat = 0
     var identifierPrefix = "home.category"
-    var fillsHeight = false
+    enum GridLayout { case home, poster, detail }
+    var layout: GridLayout = .home
+    @ScaledMetric private var minimumDetailHeight: CGFloat = 144
     var onPosterLongPress: (() -> Void)? = nil
     var readingFocus: AccessibilityFocusState<String?>.Binding? = nil
     let onOpen: (VisionCraftHomeCategory) -> Void
 
     var body: some View {
-        if fillsHeight {
+        switch layout {
+        case .detail:
+            GeometryReader { viewport in
+                let rows = max(1, (categories.count + columns - 1) / columns)
+                let tileWidth = max(0, (viewport.size.width - 48 - CGFloat(columns - 1) * 16) / CGFloat(columns))
+                let available = max(0, viewport.size.height - 24)
+                let height = rows == 1 ? min(available, tileWidth * 5 / 4) : available
+                let minimum = minimumDetailHeight * CGFloat(rows) + CGFloat(rows - 1) * 16
+                ScrollView {
+                    PageFillingHomeCategoryGridLayout(columns: columns) { tiles }
+                        .frame(height: max(height, minimum))
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 12)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
+        case .poster:
             PageFillingHomeCategoryGridLayout(columns: columns) { tiles }
-        } else {
+        case .home:
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: columns),
                 spacing: 16) { tiles }
         }
@@ -181,15 +199,21 @@ struct VisionCraftHomeCategoryGrid: View {
             let tile = Button {
                 onOpen(category)
             } label: {
-                if fillsHeight {
+                if layout == .poster {
                     VisionCraftLauncherPosterTile(category: category)
                 } else {
-                    VisionCraftHomeCategoryTileContent(title: category.title, artName: category.artName,
+                    let content = VisionCraftHomeCategoryTileContent(title: category.title, artName: category.artName,
                         systemImage: category.systemImage, customImage: category.customImage,
                         minimumTitleSize: minimumTitleSize, showsArtwork: category.showsArtwork)
-                        .aspectRatio(4.0 / 5.0, contentMode: .fit)
-                        .visionCraftHomeSurface(outlined: homeColorIndex >= 0, raised: true)
-                        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    Group {
+                        if layout == .home {
+                            content.aspectRatio(4.0 / 5.0, contentMode: .fit)
+                        } else {
+                            content
+                        }
+                    }
+                    .visionCraftHomeSurface(outlined: homeColorIndex >= 0, raised: true)
+                    .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 }
             }
             .modifier(LauncherPosterLongPress(onTap: { onOpen(category) }, onLongPress: onPosterLongPress))

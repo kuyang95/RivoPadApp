@@ -231,7 +231,7 @@ struct HomeView: View {
         }
     }
 
-    /// 홈의 첫 네 칸을 기준으로 크기와 위치를 고정하고, 기능의 추가 행만 아래로 이어진다.
+    /// 홈과 런처에서 연 기능 목록은 같은 높이 맞춤 격자를 사용한다.
     @ViewBuilder
     private func categoryHomeContent(
         availableSize: CGSize,
@@ -256,7 +256,18 @@ struct HomeView: View {
                 openCategory = category
             }
         }
-        if let launcher, openCategory == nil {
+        if let openCategory {
+            VStack(spacing: 0) {
+                VisionCraftBackButton(action: navigateBackFromCategory)
+                    .accessibilityFocused($categoryReadingFocus, equals: "category.back")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 24)
+                VisionCraftHomeCategoryGrid(categories: categories, columns: columns,
+                    minimumTitleSize: 16, identifierPrefix: "home.action", layout: .detail,
+                    readingFocus: $categoryReadingFocus, onOpen: onOpen)
+            }
+            .id(openCategory.id)
+        } else if let launcher {
             let homeTiles = categories.filter { $0.id == "camera" || $0.id == "reading" }
             let shortcuts = launcherShortcutActions
             let shortcutRows = max(4, (shortcuts.count + 1) / 2)
@@ -267,7 +278,7 @@ struct HomeView: View {
                     HStack(alignment: .top, spacing: 16) {
                         VisionCraftHomeCategoryGrid(categories: homeTiles,
                             columns: 1,
-                            fillsHeight: true,
+                            layout: .poster,
                             onPosterLongPress: launcher.openSettings,
                             readingFocus: $categoryReadingFocus,
                             onOpen: onOpen)
@@ -301,38 +312,23 @@ struct HomeView: View {
                     columns: columns,
                     referenceItemCount: nativeCategories.count,
                     itemCount: categories.count,
-                    firstPageHeight: openCategory == nil ? max(0, availableSize.height - topPadding - bottomPadding - 12) : 0
+                    firstPageHeight: max(0, availableSize.height - topPadding - bottomPadding - 12)
                 ) {
                     VStack(alignment: .leading, spacing: 0) {
-                        if openCategory == nil {
-                            homeTitleRow
-                            if !showsCompactHomeGuide {
-                                sectionSpacer(height: 16)
-                                VisionCraftHomeGuideEntry { appRouter.route = .help }
-                            }
-                            sectionSpacer(height: 20)
+                        homeTitleRow
+                        if !showsCompactHomeGuide {
+                            sectionSpacer(height: 16)
+                            VisionCraftHomeGuideEntry { appRouter.route = .help }
                         }
+                        sectionSpacer(height: 20)
                     }
                     VisionCraftHomeCategoryGrid(categories: categories, columns: columns,
-                        minimumTitleSize: openCategory == nil ? 0 : 16,
-                        identifierPrefix: openCategory == nil ? "home.category" : "home.action",
-                        readingFocus: $categoryReadingFocus,
-                        onOpen: onOpen)
+                        readingFocus: $categoryReadingFocus, onOpen: onOpen)
                 }
                 .padding(.horizontal, 24)
-                .padding(.top, openCategory == nil ? topPadding : 12)
-                .padding(.bottom, openCategory == nil ? bottomPadding + 12 : 12)
+                .padding(.top, topPadding)
+                .padding(.bottom, bottomPadding + 12)
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if openCategory != nil {
-                    VisionCraftBackButton(action: navigateBackFromCategory)
-                        .accessibilityFocused($categoryReadingFocus, equals: "category.back")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 24)
-                        .background(homeBackground)
-                }
-            }
-            .id(openCategory?.id ?? "home")
         }
     }
 
