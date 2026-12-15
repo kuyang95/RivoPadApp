@@ -1439,6 +1439,7 @@ final class EPUBReaderTests: XCTestCase {
 
         XCTAssertEqual(book.format, .daisy202)
         XCTAssertEqual(book.pageListItems.map(\.label), ["1", "A"])
+        XCTAssertTrue(book.mediaOverlayItems.isEmpty)
         XCTAssertEqual(
             book.navigationItems.map(\.label),
             [
@@ -2330,6 +2331,7 @@ private nonisolated enum DaisyFixture {
             <h1 id="n1">
               <a href="smil/part1.smil#nav-1">첫 장</a>
             </h1>
+            <!-- <span class="page-normal"><a href="smil/legacy.smil#old">99</a></span> -->
             <span class="page-normal"><a href="smil/part1.smil#nav-1">1</a></span>
             <a href="smil/part1.smil#nav-2"><span class="page-special">A</span></a>
             <span id="n2">
@@ -2364,6 +2366,12 @@ private nonisolated enum DaisyFixture {
         """
         return try ZIPFixture.make(
             entries: [
+                ZIPFixtureEntry(
+                    path: "Book/smil/legacy.smil",
+                    data: Data(#"<smil><body><audio src="old.mp3" clipEnd="1s"/></body></smil>"#.utf8),
+                    compressionMethod: 0
+                ),
+                ZIPFixtureEntry(path: "Book/smil/old.mp3", data: Data([1]), compressionMethod: 0),
                 ZIPFixtureEntry(
                     path: "Book/ncc.html",
                     data: Data(ncc.utf8),

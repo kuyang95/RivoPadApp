@@ -102,14 +102,16 @@ nonisolated enum AccessiblePublicationParser {
         archive: EPUBArchive,
         nccPath: String
     ) throws -> EPUBBook {
-        let ncc = parseNCC(
-            archive: archive,
-            path: nccPath
+        // Only the legacy HTML fallback and page-marker scan need raw markup.
+        let markup = ((try? archive.text(at: nccPath)) ?? "").replacingOccurrences(
+            of: #"(?is)<!--.*?-->|<!\[CDATA\[.*?\]\]>|<(script|style)\b[^>]*>.*?</\1\s*>"#,
+            with: "", options: .regularExpression
         )
-        let pages = nccPages(archive: archive, path: nccPath)
+        let ncc = parseNCC(archive: archive, path: nccPath, markup: markup)
+        let pages = nccPages(html: markup, path: nccPath)
         let smilPaths = daisy202SMILPaths(
             archive: archive,
-            nccPath: nccPath,
+            links: ncc.links,
             navigation: ncc.navigation + pages
         )
         let overlays =
@@ -414,14 +416,11 @@ nonisolated enum AccessiblePublicationParser {
 
     private static func daisy202SMILPaths(
         archive: EPUBArchive,
-        nccPath: String,
+        links: [String],
         navigation:
             [PublicationNavigationItem]
     ) -> [String] {
         // 페이지 전용 SMIL도 출판물이 지정한 순서로 재생한다.
-        let links = regexMatches(pattern: #"<a\s+[^>]*>"#, in: (try? archive.text(at: nccPath)) ?? "")
-            .compactMap { attribute("href", in: $0) }
-            .compactMap { resolveReference($0, relativeTo: nccPath) }
         let fromNavigation = unique(
             (links + navigation.compactMap(\.href)).compactMap { href in
                 guard let path = localPath(
@@ -492,8 +491,7 @@ nonisolated enum AccessiblePublicationParser {
         }
     }
 
-    private static func nccPages(archive: EPUBArchive, path: String) -> [PublicationNavigationItem] {
-        guard let html = try? archive.text(at: path) else { return [] }
+    private static func nccPages(html: String, path: String) -> [PublicationNavigationItem] {
         return regexGroups(pattern: #"(?:(<a\b[^>]*>)\s*)?<span\b([^>]*)>(.*?)</span>"#, in: html)
             .enumerated().compactMap { index, match in
                 guard match.count == 4, let classes = attribute("class", in: match[2]),
@@ -507,7 +505,8 @@ nonisolated enum AccessiblePublicationParser {
 
     private static func parseNCC(
         archive: EPUBArchive,
-        path: String
+        path: String,
+        markup: String
     ) -> NCCParseResult {
         let delegate = NCCXMLDelegate(
             sourcePath: path
@@ -521,13 +520,7 @@ nonisolated enum AccessiblePublicationParser {
            ) != nil {
             return delegate.result()
         }
-        let text = (
-            try? archive.text(at: path)
-        ) ?? ""
-        return fallbackNCC(
-            text: text,
-            path: path
-        )
+        return fallbackNCC(text: markup, path: path)
     }
 
     private static func fallbackNCC(
@@ -628,7 +621,10 @@ nonisolated enum AccessiblePublicationParser {
                         ]
                     )
             ),
-            navigation: navigation
+            navigation: navigation,
+            links: regexMatches(pattern: #"<a\s+[^>]*>"#, in: text)
+                .compactMap { attribute("href", in: $0) }
+                .compactMap { resolveReference($0, relativeTo: path) }
         )
     }
 
@@ -968,6 +964,7 @@ private nonisolated struct PublicationMetadata {
 private nonisolated struct NCCParseResult {
     let metadata: PublicationMetadata
     let navigation: [PublicationNavigationItem]
+    let links: [String]
 }
 
 private nonisolated struct NCXParseResult {
@@ -1021,6 +1018,7 @@ private nonisolated final class NCCXMLDelegate:
     private var heading: Heading?
     private var looseBlocks: [LooseBlock] = []
     private var pageDepth = 0
+    private var links: [String] = []
     private var lastHeadingLevel = 0
     private var metadata: [String: String] = [:]
     private var navigation:
@@ -1040,6 +1038,10 @@ private nonisolated final class NCCXMLDelegate:
             [String: String] = [:]
     ) {
         let name = elementName.lowercased()
+        if name == "a", let href = attributeDict["href"],
+           let link = AccessiblePublicationParser.resolveReference(href, relativeTo: sourcePath) {
+            links.append(link)
+        }
         if pageDepth > 0 || (name == "span" && (attributeDict["class"] ?? "")
             .split(whereSeparator: \.isWhitespace)
             .contains(where: { ["page-normal", "page-front", "page-special"].contains(String($0)) })) {
@@ -1207,7 +1209,8 @@ private nonisolated final class NCCXMLDelegate:
                         "language",
                     ])
             ),
-            navigation: navigation
+            navigation: navigation,
+            links: links
         )
     }
 
