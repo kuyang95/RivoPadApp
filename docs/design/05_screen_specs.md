@@ -358,6 +358,10 @@
 
 ## 데이지 / EPUB
 
+- 본문 없는 DAISY 녹음도 파일명과 순번으로 선택할 수 있다. 한 본문에 여러 녹음이 연결되면 순서대로 재생한다. 녹음 위치는 클립과 경과 시간으로, TTS 위치는 본문 내 글자 위치로 복원한다.
+- 출판물 목차가 없어도 목차 버튼에서 현재 위치에 책갈피를 추가하고 선택하거나 삭제할 수 있다. 메모를 비워 두면 현재 본문 일부를 이름으로 사용한다.
+- 페이지 목록이 있는 책은 목차에서 페이지 번호를 입력하고 일치하는 항목을 선택한다. DAISY 2.02의 앞쪽·본문·특수 페이지 표지도 포함한다. 번호가 없을 때 페이지 단위 이동은 약 500자씩 추정한다.
+
 파일: `Reader/ReaderLibraryView.swift`, `Reader/EPUBReaderView.swift`, `Reader/EPUBMediaOverlayPlayer.swift` (Android `daisy/ui/DaisyFileOpenScreen.kt`, `DaisyReaderView.kt`, `PlayerBottomBar.kt`).
 
 - 여는 화면은 계속 읽기 / 도서 파일 선택 `VcActionRow` 두 줄, 로딩·오류·책 요약 패널(형식·제목·읽기 순서·목차·페이지·아카이브 파일 수). EPUB·ZIP과 octet-stream에 해당하는 파일을 고를 수 있다.

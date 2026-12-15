@@ -772,18 +772,47 @@ nonisolated struct EPUBReaderProgress:
 {
     let chapterIndex: Int
     let segmentIndex: Int
+    let audioItemID: String?
+    let audioOffsetSeconds: Double?
+    let textOffset: Int?
 
     init(
         chapterIndex: Int,
-        segmentIndex: Int
+        segmentIndex: Int,
+        audioItemID: String? = nil,
+        audioOffsetSeconds: Double? = nil,
+        textOffset: Int? = nil
     ) {
         self.chapterIndex = max(chapterIndex, 0)
         self.segmentIndex = max(segmentIndex, 0)
+        self.audioItemID = audioItemID
+        self.audioOffsetSeconds = audioOffsetSeconds.flatMap { $0.isFinite ? max(0, $0) : nil }
+        self.textOffset = textOffset.map { max(0, $0) }
     }
+}
+
+nonisolated struct EPUBBookmark: Identifiable, Codable {
+    let id: UUID
+    let label: String
+    let position: EPUBReaderProgress
 }
 
 @MainActor
 enum EPUBProgressStore {
+    nonisolated private static func bookmarkKey(_ identifier: String) -> String {
+        "reader.epub.bookmarks." + Data(identifier.utf8).base64EncodedString()
+    }
+
+    static func bookmarks(for identifier: String) -> [EPUBBookmark] {
+        guard let data = UserDefaults.standard.data(forKey: bookmarkKey(identifier)) else { return [] }
+        return (try? JSONDecoder().decode([EPUBBookmark].self, from: data)) ?? []
+    }
+
+    static func saveBookmarks(_ bookmarks: [EPUBBookmark], for identifier: String) {
+        guard let data = try? JSONEncoder().encode(bookmarks) else { return }
+        UserDefaults.standard.set(data, forKey: bookmarkKey(identifier))
+    }
+
     private static let lastBookPathKey = "reader.epub.lastBookPath"
 
     static var lastBookURL: URL? {
@@ -836,7 +865,9 @@ enum EPUBProgressStore {
     ) {
         let normalized = EPUBReaderProgress(
             chapterIndex: progress.chapterIndex,
-            segmentIndex: progress.segmentIndex
+            segmentIndex: progress.segmentIndex,
+            audioItemID: progress.audioItemID, audioOffsetSeconds: progress.audioOffsetSeconds,
+            textOffset: progress.textOffset
         )
         if let data = try? JSONEncoder().encode(
             normalized
@@ -856,6 +887,7 @@ enum EPUBProgressStore {
         for bookIdentifier: String,
         defaults: UserDefaults = .standard
     ) {
+        defaults.removeObject(forKey: bookmarkKey(bookIdentifier))
         defaults.removeObject(
             forKey: progressKey(bookIdentifier)
         )

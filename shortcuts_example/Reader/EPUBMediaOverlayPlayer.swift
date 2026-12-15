@@ -865,6 +865,40 @@ final class EPUBMediaOverlayPlaybackController:
         updateTimelinePosition()
     }
 
+    var readingProgress: EPUBReaderProgress? {
+        guard steps.indices.contains(currentItemIndex) else { return nil }
+        let step = steps[currentItemIndex]
+        let clip = step.audioItemIndex.map { items[$0] }
+        return EPUBReaderProgress(chapterIndex: step.chapterIndex, segmentIndex: step.segmentIndex,
+            audioItemID: clip?.id, audioOffsetSeconds: clip.map { currentTimeSeconds - $0.clipBeginSeconds },
+            textOffset: clip == nil ? (currentTextRange?.location ?? pendingSpeechStartUTF16) : nil)
+    }
+
+    func restoreProgress(_ progress: EPUBReaderProgress) {
+        guard let first = EPUBReadAloudSequence.stepIndex(chapterIndex: progress.chapterIndex,
+            segmentIndex: progress.segmentIndex, in: steps) else { return }
+        let index = progress.audioItemID.flatMap { id in
+            steps.indices.first { index in
+                let step = steps[index]
+                return step.chapterIndex == progress.chapterIndex && step.segmentIndex == progress.segmentIndex
+                    && step.audioItemIndex.map { items[$0].id == id } == true
+            }
+        } ?? first
+        let step = steps[index]
+        var start: Double?
+        if let clipIndex = step.audioItemIndex {
+            let clip = items[clipIndex]
+            let offset = clip.id == progress.audioItemID ? max(0, progress.audioOffsetSeconds ?? 0) : 0
+            let requested = clip.clipBeginSeconds + offset
+            start = requested < (clip.clipEndSeconds ?? .infinity) ? requested : clip.clipBeginSeconds
+        }
+        let text = step.text as NSString
+        let offset = min(max(0, progress.textOffset ?? 0), max(0, text.length - 1))
+        let safeOffset = text.length > 0 ? text.rangeOfComposedCharacterSequence(at: offset).location : 0
+        activateStep(index: index, autoplay: false, speechStartUTF16: safeOffset,
+                     selectedTextRange: nil, audioStartSeconds: start)
+    }
+
     func cycleNavigationUnit() {
         cycleNavigationUnit(by: 1)
     }
@@ -960,6 +994,7 @@ final class EPUBMediaOverlayPlaybackController:
         cancelLoad()
         removeEndObserver()
         pendingAudioStartSeconds = currentTimeSeconds
+        pendingSpeechStartUTF16 = currentTextRange?.location ?? pendingSpeechStartUTF16
         stopSpeech()
         player.replaceCurrentItem(with: nil)
         loadedItemID = nil
@@ -1218,7 +1253,7 @@ final class EPUBMediaOverlayPlaybackController:
         let currentBreakpoint =
             breakpoints.lastIndex {
                 $0 <= currentItemIndex
-            } ?? 0
+            } ?? -1
         let targetIndex =
             currentBreakpoint + direction
         guard breakpoints.indices.contains(
@@ -1306,6 +1341,19 @@ final class EPUBMediaOverlayPlaybackController:
     private func chapterTarget(
         direction: Int
     ) -> NavigationTarget? {
+        if let book {
+            let targets = Set(book.navigationItems.compactMap { item -> Int? in
+                guard let location = PublicationNavigationResolver.location(for: item, in: book) else { return nil }
+                return EPUBReadAloudSequence.stepIndex(chapterIndex: location.chapterIndex,
+                    segmentIndex: location.segmentIndex, in: steps)
+            }).sorted()
+            if !targets.isEmpty {
+                let current = targets.lastIndex { $0 <= currentItemIndex } ?? -1
+                let next = current + direction
+                guard targets.indices.contains(next) else { return nil }
+                return NavigationTarget(stepIndex: targets[next], textRange: nil)
+            }
+        }
         let currentChapter =
             steps[currentItemIndex].chapterIndex
         let targetChapter =

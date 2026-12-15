@@ -349,6 +349,7 @@ final class EPUBReaderViewModel: ObservableObject {
         0
 
     private let fileURL: URL
+    var playbackProgress: (() -> EPUBReaderProgress?)?
     private var didLoad = false
     private var progressSaveTask:
         Task<Void, Never>?
@@ -543,8 +544,10 @@ final class EPUBReaderViewModel: ObservableObject {
         guard let book else {
             return
         }
+        let cursor = playbackProgress?()
+        let matches = cursor?.chapterIndex == currentChapterIndex && cursor?.segmentIndex == currentSegmentIndex
         EPUBProgressStore.save(
-            EPUBReaderProgress(
+            (matches ? cursor : nil) ?? EPUBReaderProgress(
                 chapterIndex:
                     currentChapterIndex,
                 segmentIndex:
@@ -664,6 +667,9 @@ struct EPUBReaderView: View {
     @StateObject private var viewModel: EPUBReaderViewModel
     @StateObject private var mediaOverlayPlayer:
         EPUBMediaOverlayPlaybackController
+    @State private var bookmarks: [EPUBBookmark] = []
+    @State private var bookmarkNote = ""
+    @State private var pageQuery = ""
     @State private var isContentsPresented = false
     @State private var isSearchPresented = false
     @State private var isSettingsPresented = false
@@ -753,7 +759,7 @@ struct EPUBReaderView: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             // Android `DaisyFileOpenScreen` 제목 줄: 목차(List) · 검색(Search) · 설정(Settings).
-            // 목차가 없으면 목차 버튼은 비활성(38%).
+            // 출판물 목차가 없는 책도 책갈피를 사용할 수 있다.
             if !embedded {
                 ToolbarItemGroup(placement: .primaryAction) {
                     readerTools
@@ -787,17 +793,28 @@ struct EPUBReaderView: View {
         .task {
             await viewModel.load()
             if let book = viewModel.book {
+                bookmarks = EPUBProgressStore.bookmarks(for: book.identifier)
                 mediaOverlayPlayer.configure(
                     book: book,
                     chapterIndex:
                         viewModel.currentChapterIndex,
                     segmentIndex: viewModel.currentSegmentIndex,
-                    currentArchive: { [weak viewModel] in viewModel?.publicationArchive }
+                    currentArchive: { [weak model = viewModel] in model?.publicationArchive }
                 )
+                if let saved = EPUBProgressStore.progress(for: book.identifier) {
+                    mediaOverlayPlayer.restoreProgress(saved)
+                }
+                viewModel.playbackProgress = { [weak player = mediaOverlayPlayer] in player?.readingProgress }
                 mediaOverlayPlayer.setRate(
                     speechRate
                 )
                 await startAutoplayIfNeeded()
+            }
+        }
+        .task(id: mediaOverlayPlayer.isPlaying) {
+            while mediaOverlayPlayer.isPlaying && !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(3)) } catch { break }
+                viewModel.flushProgress()
             }
         }
         .onChange(
@@ -843,6 +860,7 @@ struct EPUBReaderView: View {
             }
         }
         .onChange(of: mediaOverlayPlayer.isPlaying) { _, value in
+            if !value { viewModel.flushProgress() }
             onPlaybackStateChanged(value)
             if embedded && !active { mediaOverlayPlayer.releaseIdleAudio() }
         }
@@ -858,6 +876,7 @@ struct EPUBReaderView: View {
         }
         .onDisappear {
             viewModel.flushProgress()
+            viewModel.playbackProgress = nil
             mediaOverlayPlayer.stop()
         }
         .sheet(isPresented: $isContentsPresented) {
@@ -1448,15 +1467,7 @@ struct EPUBReaderView: View {
             .timelinePositionDescription
     }
 
-    /// Android `hasToc`: 목차가 없으면 목차 버튼을 끈다(읽기 순서·페이지 목록만 있어도 켠다).
-    private var hasContents: Bool {
-        guard let book = viewModel.book else {
-            return false
-        }
-        return !book.navigationItems.isEmpty
-            || !book.pageListItems.isEmpty
-            || book.chapters.count > 1
-    }
+    private var hasContents: Bool { viewModel.book != nil }
 
     /// Android `RemoteModeOverlay.showModeName(DAISY)`: 리모컨이 이 화면을 조작하기 시작하면 모드 이름을 1.15초 띄운다.
     private func flashRemoteModeIfNeeded() {
@@ -1596,6 +1607,49 @@ struct EPUBReaderView: View {
         mediaOverlayPlayer.togglePlayback()
     }
 
+    private func bookmarkSection(_ book: EPUBBook) -> some View {
+        Section("책갈피") {
+            TextField("책갈피 메모 (선택)", text: $bookmarkNote)
+            Button("현재 위치에 책갈피 추가") {
+                let chapter = viewModel.currentChapterIndex
+                let segment = viewModel.currentSegmentIndex
+                let cursor = mediaOverlayPlayer.readingProgress
+                let position = cursor?.chapterIndex == chapter && cursor?.segmentIndex == segment
+                    ? cursor : nil
+                guard book.chapters.indices.contains(chapter) else { return }
+                let segments = EPUBTextSegmenter.segments(in: book.chapters[chapter])
+                guard segments.indices.contains(segment) else { return }
+                let text = segments[segment].text
+                let note = bookmarkNote.trimmingCharacters(in: .whitespacesAndNewlines)
+                let mark = EPUBBookmark(id: UUID(), label: note.isEmpty ? String(text.prefix(60)) : note,
+                    position: position ?? EPUBReaderProgress(chapterIndex: chapter, segmentIndex: segment))
+                bookmarks.insert(mark, at: 0)
+                EPUBProgressStore.saveBookmarks(bookmarks, for: book.identifier)
+                bookmarkNote = ""
+            }
+            ForEach(bookmarks) { mark in
+                HStack {
+                    Button(mark.label) {
+                        let position = mark.position
+                        guard book.chapters.indices.contains(position.chapterIndex),
+                              EPUBTextSegmenter.segments(in: book.chapters[position.chapterIndex])
+                                .indices.contains(position.segmentIndex) else { return }
+                        mediaOverlayPlayer.restoreProgress(position)
+                        viewModel.selectChapter(position.chapterIndex, segmentIndex: position.segmentIndex)
+                        isContentsPresented = false
+                    }
+                    Spacer()
+                    Button(role: .destructive) {
+                        bookmarks.removeAll { $0.id == mark.id }
+                        EPUBProgressStore.saveBookmarks(bookmarks, for: book.identifier)
+                    } label: {
+                        Image(systemName: "trash").frame(minWidth: 44, minHeight: 44)
+                    }.accessibilityLabel("책갈피 삭제")
+                }.buttonStyle(.borderless)
+            }
+        }
+    }
+
     private var contentsSheet: some View {
         NavigationStack {
             List {
@@ -1617,6 +1671,20 @@ struct EPUBReaderView: View {
                         }
                     }
 
+                    bookmarkSection(book)
+                    if !book.pageListItems.isEmpty {
+                        Section("페이지 번호") {
+                            TextField("페이지 번호", text: $pageQuery)
+                            if !pageQuery.isEmpty {
+                                let pages = book.pageListItems.filter {
+                                    $0.label.localizedCaseInsensitiveCompare(pageQuery.trimmingCharacters(in: .whitespaces)) == .orderedSame
+                                }
+                                if pages.isEmpty { Text("해당 페이지가 없습니다.") }
+                                ForEach(pages) { item in navigationButton(item, in: book) }
+                            }
+                        }
+                    }
+
                     if !book.navigationItems
                         .isEmpty {
                         Section("출판물 목차") {
@@ -1631,8 +1699,7 @@ struct EPUBReaderView: View {
                         }
                     }
 
-                    if !book.pageListItems
-                        .isEmpty {
+                    if pageQuery.isEmpty && !book.pageListItems.isEmpty {
                         Section("페이지") {
                             ForEach(
                                 book.pageListItems
@@ -1690,6 +1757,7 @@ struct EPUBReaderView: View {
             }
             .visionCraftListScreen()
             .navigationTitle("목차")
+            .onDisappear { bookmarkNote = ""; pageQuery = "" }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("완료") {
