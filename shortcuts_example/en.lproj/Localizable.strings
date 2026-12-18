@@ -2521,7 +2521,9 @@
 "사진을 해석하지 못했어요." = "Unable to interpret the photo.";
 "새 대화를 시작하면 여기에 저장됩니다." = "Start an AI new chat to save conversations here.";
 "새 연결 코드를 만들어 다시 연결할 수 있습니다." = "Generate a new connection code to reconnect.";
-"선택한 사진. 두 손가락으로 확대하고, 두 번 탭하면 원래 크기로 돌아갑니다." = "Selected photo. Pinch with two fingers to zoom; double-tap to reset.";
+"두 손가락으로 확대하고, 두 번 탭하면 원래 크기로 돌아갑니다." = "Pinch with two fingers to zoom. Double-tap to reset.";
+"누르면 기능 실행" = "Opens the selected feature.";
+"등록한 앱으로 바로 이동" = "Opens a registered app directly.";
 "설정 열기" = "Open settings";
 "설정 접기" = "Hide settings";
 "수신 완료" = "Transfer complete";

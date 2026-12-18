@@ -908,7 +908,7 @@ struct RatioLauncherView: View {
                 let current = entry.id == targetWidgetID
                 let added = !current && widgets.contains { $0.id == entry.id }
                 widgetAddRow(entry.name, image: entry.icon, added: added,
-                    detail: current ? "현재 사용 중" : entry.isApp ? nil : "누르면 기능 실행", current: current, navigation: true,
+                    detail: current ? "현재 사용 중" : nil, hint: entry.isApp ? nil : "누르면 기능 실행", current: current, navigation: true,
                     iconData: appLink(id: entry.id)?.iconData) {
                     replaceWidgetTarget(with: entry)
                 }
@@ -1005,7 +1005,7 @@ struct RatioLauncherView: View {
                     .padding(16).background(RatioStyle.surface, in: RoundedRectangle(cornerRadius: 16))
                 let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
                 if needle.isEmpty || "앱 바로가기".localizedStandardContains(needle) {
-                    widgetAddRow("앱 바로가기", image: "app", added: false, detail: "등록한 앱으로 바로 이동", navigation: true) { navigate("widget_apps") }
+                    widgetAddRow("앱 바로가기", image: "app", added: false, hint: "등록한 앱으로 바로 이동", navigation: true) { navigate("widget_apps") }
                 }
                 let choices = widgetAddChoices.filter { needle.isEmpty || $0.name.localizedStandardContains(needle) }
                 let features = entries.filter { !$0.isApp && (needle.isEmpty || $0.name.localizedStandardContains(needle)) }
@@ -1017,7 +1017,7 @@ struct RatioLauncherView: View {
                 }
                 if !features.isEmpty { Text("기능 바로가기").visionCraftAndroidText(22, weight: .semibold).padding(.top, 16).accessibilityAddTraits(.isHeader) }
                 ForEach(features) { entry in
-                    widgetAddRow(entry.name, image: entry.icon, added: widgets.contains { $0.id == entry.id }, detail: "누르면 기능 실행") {
+                    widgetAddRow(entry.name, image: entry.icon, added: widgets.contains { $0.id == entry.id }, hint: "누르면 기능 실행") {
                         addWidget(RatioHomeItem(id: entry.id, name: entry.name))
                     }
                 }
@@ -1040,7 +1040,7 @@ struct RatioLauncherView: View {
             action("완료") { navigate("widget_add") }
         }
     }
-    private func widgetAddRow(_ title: String, image: String, added: Bool, detail: String? = nil, current: Bool = false, navigation: Bool = false, iconData: Data? = nil, perform: @escaping () -> Void) -> some View {
+    private func widgetAddRow(_ title: String, image: String, added: Bool, detail: String? = nil, hint: String? = nil, current: Bool = false, navigation: Bool = false, iconData: Data? = nil, perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
             HStack(spacing: 16) {
                 if let iconImage = appIcon(iconData) {
@@ -1050,6 +1050,7 @@ struct RatioLauncherView: View {
                     Text(title).visionCraftAndroidText(CGFloat(textSize), weight: .semibold)
                     if added { Text("추가됨").visionCraftAndroidText(16) }
                     else if let detail { Text(detail).visionCraftAndroidText(16) }
+                    else if let hint { Text(AppLocalization.string(hint)).visionCraftAndroidText(16).accessibilityHidden(true) }
                 }
                 Spacer(minLength: 0)
                 Image(systemName: added || current ? "checkmark" : navigation ? "chevron.right" : "plus")
@@ -1057,6 +1058,7 @@ struct RatioLauncherView: View {
             }.frame(maxWidth: .infinity, minHeight: 64, alignment: .leading).padding(12)
                 .background(RatioStyle.surface, in: RoundedRectangle(cornerRadius: 8))
         }.buttonStyle(.plain).foregroundStyle(RatioStyle.text).disabled(added || current).accessibilityAddTraits(current ? [.isSelected] : [])
+            .accessibilityHint(added || current ? "" : hint.map { AppLocalization.string($0) } ?? "")
     }
     private func setWidgetKind(_ widget: RatioHomeItem, _ kind: String) {
         let current = widget.isCategoryTile ? "category" : widget.isTallShortcut ? "tall" : widget.textOnly ? "text" : widget.iconOnly == true ? "icon" : "tile"

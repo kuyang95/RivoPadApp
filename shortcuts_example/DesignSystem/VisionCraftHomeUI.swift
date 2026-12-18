@@ -221,8 +221,8 @@ struct VisionCraftHomeCategoryGrid: View {
             .modifier(LauncherPosterLongPress(onTap: { onOpen(category) }, onLongPress: onPosterLongPress))
             .buttonStyle(VisionCraftHomePressStyle())
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(accessibilityLabel(for: category))
-            .accessibilityHint(category.description.map { AppLocalization.string($0) } ?? "")
+            .accessibilityLabel(AppLocalization.string(category.title))
+            .accessibilityHint(categoryHint(category))
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("\(identifierPrefix).\(category.id)")
             if let readingFocus {
@@ -233,17 +233,14 @@ struct VisionCraftHomeCategoryGrid: View {
         }
     }
 
-    /// 항목이 하나면 타일이 곧 그 기능이므로 기능 설명을, 여럿이면 안에 든 항목 이름을 읽어 준다.
-    private func accessibilityLabel(for category: VisionCraftHomeCategory) -> String {
-        let title = AppLocalization.string(category.title)
-        if category.items.isEmpty { return title }
-        if category.items.count == 1, let only = category.items.first {
-            return only.description.isEmpty ? title : "\(title). \(AppLocalization.string(only.description))"
+    private func categoryHint(_ category: VisionCraftHomeCategory) -> String {
+        if category.items.count == 1, let item = category.items.first, !item.description.isEmpty {
+            return AppLocalization.string(item.description)
         }
-        let names = category.items
-            .map { AppLocalization.string($0.title) }
-            .joined(separator: ", ")
-        return "\(title). \(names)"
+        if let description = category.description, !description.isEmpty {
+            return AppLocalization.string(description)
+        }
+        return category.items.map { AppLocalization.string($0.title) }.joined(separator: ", ")
     }
 }
 
@@ -556,18 +553,16 @@ struct VisionCraftHomeActionList: View {
                 .buttonStyle(VisionCraftHomePressStyle())
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(accessibilityLabel(for: item))
+                .accessibilityHint(AppLocalization.string(item.description))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("home.action.\(item.id)")
             }
         }
     }
 
-    /// Android: "제목. 설명"(뱃지가 있으면 "제목, 뱃지. 설명") 한 덩어리.
     private func accessibilityLabel(for item: VisionCraftActionItem) -> String {
         let title = AppLocalization.string(item.title)
-        let description = AppLocalization.string(item.description)
-        let label = item.badge.map { "\(title), \(AppLocalization.string($0))" } ?? title
-        return description.isEmpty ? label : "\(label). \(description)"
+        return item.badge.map { "\(title), \(AppLocalization.string($0))" } ?? title
     }
 }
 
@@ -632,8 +627,9 @@ struct VisionCraftHomeGuideEntry: View {
             .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(VisionCraftHomePressStyle())
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(AppLocalization.string("열기"))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(AppLocalization.string("앱 사용법이 궁금하신가요?"))
+        .accessibilityHint(AppLocalization.string("기능과 상황별 사용법을 알려드려요"))
         .accessibilityIdentifier("home.user-guide")
     }
 }

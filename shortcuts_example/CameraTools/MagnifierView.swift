@@ -280,8 +280,9 @@ struct PhotoReviewView: View {
                 VisionCraftZoomablePhoto(
                     image: image,
                     maximumScale: 6,
-                    accessibilityLabel: "선택한 사진. 두 손가락으로 확대하고, 두 번 탭하면 원래 크기로 돌아갑니다."
+                    accessibilityLabel: "선택한 사진"
                 )
+                .accessibilityHint(AppLocalization.string("두 손가락으로 확대하고, 두 번 탭하면 원래 크기로 돌아갑니다."))
             } else if !isBusy {
                 Text(AppLocalization.string("분석할 사진을 선택하세요."))
                     .visionCraftAndroidText(16)

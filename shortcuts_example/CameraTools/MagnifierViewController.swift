@@ -505,14 +505,14 @@ final class MagnifierViewController:
         announceEntryHintIfNeeded()
     }
 
-    /// Android `onCreate` 끝: 이미지 분석·AI 질문 모드로 들어오면 700ms 뒤 촬영 버튼의 쓰임을 음성으로 알린다.
+    /// VoiceOver 사용 중에는 촬영 버튼의 힌트만 제공한다.
     private func announceEntryHintIfNeeded() {
         guard !didAnnounceEntryHint,
               mode == .imageDescription || mode == .askAI else { return }
         didAnnounceEntryHint = true
         let hint = Self.modeHint(for: mode)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
-            guard let self, self.isCameraScreenVisible else { return }
+            guard let self, self.isCameraScreenVisible, !UIAccessibility.isVoiceOverRunning else { return }
             self.tts.speakFeedback(hint)
         }
     }
@@ -1674,6 +1674,7 @@ final class MagnifierViewController:
 
     /// 촬영 버튼의 글자·색·접근성 이름을 지금 모드에 맞춘다(Android `VcCamShutter`).
     private func applyModeToShutter() {
+        captureButton.accessibilityHint = Self.modeHint(for: mode)
         switch mode {
         case .imageDescription:
             captureButton.title = AppLocalization.string("분석\n촬영")

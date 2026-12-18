@@ -188,6 +188,7 @@ struct ExcelCellToolsDialog: View {
                 VisionCraftDialogOptionRow(
                     title: format.title,
                     subtitle: format.example,
+                    subtitleIsValue: true,
                     systemImage: isSelected ? "checkmark.circle.fill" : "123.rectangle",
                     isPrimary: isSelected
                 ) {

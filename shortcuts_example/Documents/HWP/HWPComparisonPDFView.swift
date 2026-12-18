@@ -108,7 +108,7 @@ struct HWPComparisonPDFView: View {
                     showingJump = true
                 }
                 .monospacedDigit().disabled(viewer.pageCount == 0)
-                .accessibilityLabel("PDF 쪽 번호를 눌러 이동")
+                .accessibilityHint(AppLocalization.string("쪽 이동"))
                 Button("다음", systemImage: "chevron.right") { viewer.go(to: viewer.pageIndex + 1) }
                     .labelStyle(.iconOnly).disabled(viewer.pageIndex >= viewer.pageCount - 1)
                 Spacer()

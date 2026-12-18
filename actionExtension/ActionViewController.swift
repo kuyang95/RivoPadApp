@@ -312,10 +312,7 @@ final class ActionViewController: UIViewController {
             self.laterButton.isHidden = false
             UIAccessibility.post(
                 notification: .announcement,
-                argument:
-                    actionLocalized(
-                        "선택한 텍스트를 저장했습니다. VisionCraft에 질문 버튼을 누르거나 나중에 열 수 있습니다."
-                    )
+                argument: self.statusLabel.text
             )
         }
     }

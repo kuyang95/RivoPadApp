@@ -143,6 +143,7 @@ struct VisionCraftDialogScrim: View {
 struct VisionCraftDialogOptionRow: View {
     let title: String
     var subtitle: String? = nil
+    let subtitleIsValue: Bool
     let systemImage: String
     var isPrimary = false
     var isEnabled = true
@@ -154,6 +155,7 @@ struct VisionCraftDialogOptionRow: View {
     init(
         title: String,
         subtitle: String? = nil,
+        subtitleIsValue: Bool = false,
         systemImage: String,
         isPrimary: Bool = false,
         isEnabled: Bool = true,
@@ -164,6 +166,7 @@ struct VisionCraftDialogOptionRow: View {
     ) {
         self.title = title
         self.subtitle = subtitle
+        self.subtitleIsValue = subtitleIsValue
         self.systemImage = systemImage
         self.isPrimary = isPrimary
         self.isEnabled = isEnabled
@@ -226,6 +229,8 @@ struct VisionCraftDialogOptionRow: View {
         .buttonStyle(VisionCraftHomePressStyle())
         .disabled(!isEnabled)
         .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(subtitleIsValue ? subtitle ?? "" : "")
+        .accessibilityHint(subtitleIsValue ? "" : subtitle.map { AppLocalization.string($0) } ?? "")
         .accessibilityAddTraits(.isButton)
     }
 
@@ -243,14 +248,10 @@ struct VisionCraftDialogOptionRow: View {
         VisionCraftUI.secondaryText.opacity(isEnabled ? 1 : 0.5)
     }
 
-    /// Android: "제목. 설명"(뱃지가 있으면 "제목, 뱃지. 설명") 한 덩어리.
     private var accessibilityLabel: String {
         var label = AppLocalization.string(title)
         if let badge {
             label += ", \(AppLocalization.string(badge))"
-        }
-        if let subtitle {
-            label += ". \(AppLocalization.string(subtitle))"
         }
         return label
     }

@@ -786,12 +786,7 @@ final class ShareViewController: UIViewController {
             self.openButton.isHidden = false
             UIAccessibility.post(
                 notification: .announcement,
-                argument:
-                    message
-                    + " "
-                    + shareLocalized(
-                        "VisionCraft 열기 버튼을 누르세요."
-                    )
+                argument: message
             )
         }
     }

@@ -266,7 +266,7 @@ struct HWPReferenceComparisonPageView: View {
                         .labelStyle(.iconOnly).disabled(pageIndex == 0)
                     Button("\(model.pageCount == 0 ? 0 : pageIndex + 1) / \(model.pageCount)쪽") {
                         jumpText = String(pageIndex + 1); showingJump = true
-                    }.monospacedDigit().accessibilityLabel("쪽 번호를 눌러 이동")
+                    }.monospacedDigit().accessibilityHint(AppLocalization.string("쪽 이동"))
                     Button("다음", systemImage: "chevron.right") { pageIndex += 1 }
                         .labelStyle(.iconOnly).disabled(pageIndex >= model.pageCount - 1)
                     Picker("보기", selection: $mode) { ForEach(Mode.allCases) { Text($0.title).tag($0) } }
