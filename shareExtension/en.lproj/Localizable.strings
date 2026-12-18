@@ -12,5 +12,4 @@
 "공유 항목을 저장하지 못했습니다" = "Couldn’t save the shared items";
 "공유 항목 %lld개를 VisionCraft 수신함에 저장했습니다." = "Saved %lld items to the VisionCraft inbox.";
 "공유 항목 %1$lld개를 저장했고 %2$lld개는 저장하지 못했습니다." = "Saved %1$lld items; %2$lld could not be saved.";
-"VisionCraft 열기 버튼을 누르세요." = "Tap Open VisionCraft.";
 "VisionCraft를 직접 열면 공유 항목이 자동으로 표시됩니다." = "Open VisionCraft directly and the shared item will appear automatically.";

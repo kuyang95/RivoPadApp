@@ -237,10 +237,10 @@ struct VisionCraftHomeCategoryGrid: View {
         if category.items.count == 1, let item = category.items.first, !item.description.isEmpty {
             return AppLocalization.string(item.description)
         }
-        if let description = category.description, !description.isEmpty {
-            return AppLocalization.string(description)
-        }
-        return category.items.map { AppLocalization.string($0.title) }.joined(separator: ", ")
+        let description = category.description.map { AppLocalization.string($0) } ?? ""
+        guard category.items.count > 1 else { return description }
+        let names = category.items.map { AppLocalization.string($0.title) }.joined(separator: ", ")
+        return [description, names].filter { !$0.isEmpty }.joined(separator: " ")
     }
 }
 

@@ -304,16 +304,11 @@ final class ActionViewController: UIViewController {
 
     private func finishSuccessfully() {
         DispatchQueue.main.async {
-            self.statusLabel.text =
-                actionLocalized(
-                    "선택한 텍스트를 로컬 수신함에 저장했습니다."
-                )
+            let message = actionLocalized("선택한 텍스트를 로컬 수신함에 저장했습니다.")
+            self.statusLabel.text = message
             self.openButton.isHidden = false
             self.laterButton.isHidden = false
-            UIAccessibility.post(
-                notification: .announcement,
-                argument: self.statusLabel.text
-            )
+            UIAccessibility.post(notification: .announcement, argument: message)
         }
     }
 

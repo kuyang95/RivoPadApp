@@ -229,7 +229,7 @@ struct VisionCraftDialogOptionRow: View {
         .buttonStyle(VisionCraftHomePressStyle())
         .disabled(!isEnabled)
         .accessibilityLabel(accessibilityLabel)
-        .accessibilityValue(subtitleIsValue ? subtitle ?? "" : "")
+        .accessibilityValue(subtitleIsValue ? subtitle.map { AppLocalization.string($0) } ?? "" : "")
         .accessibilityHint(subtitleIsValue ? "" : subtitle.map { AppLocalization.string($0) } ?? "")
         .accessibilityAddTraits(.isButton)
     }

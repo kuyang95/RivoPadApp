@@ -7,5 +7,4 @@
 "선택한 텍스트 형식을 읽을 수 없습니다." = "The selected text format can’t be read.";
 "선택한 텍스트를 저장하지 못했습니다: " = "Couldn’t save the selected text: ";
 "선택한 텍스트를 로컬 수신함에 저장했습니다." = "Saved the selected text to the on-device inbox.";
-"선택한 텍스트를 저장했습니다. VisionCraft에 질문 버튼을 누르거나 나중에 열 수 있습니다." = "The selected text was saved. Tap Ask VisionCraft, or open it later.";
 "VisionCraft를 직접 열면 선택한 텍스트가 자동으로 표시됩니다." = "Open VisionCraft directly and the selected text will appear automatically.";

@@ -899,7 +899,7 @@ dialog::backdrop { background: #0009; }
   function renderComparisonBar(){
     $('compare-bar').hidden=!selected.size;document.body.classList.toggle('has-comparison',selected.size>0);$('compare-count').textContent='비교 '+selected.size+'개';
     $('show-compare').disabled=selected.size<2;
-    $('show-compare').setAttribute('aria-label',selected.size<2?'비교 보기':'선택한 '+selected.size+'개 상품 비교 보기');
+    $('show-compare').setAttribute('aria-label',selected.size<2?'비교 보기, '+selected.size+'개 선택, 최소 2개 필요':'선택한 '+selected.size+'개 상품 비교 보기');
     fitComparisonSpace();
   }
   function showComparison(){
